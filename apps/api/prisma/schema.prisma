@@ -1,0 +1,166 @@
+// Row-level security, grants and SQL functions are not expressible here; they live in the
+// migration SQL files next to the tables they protect. See docs/decisiones/0003-aislamiento-rls.md.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum GymStatus {
+  active
+  suspended
+
+  @@map("gym_status")
+}
+
+enum AccountStatus {
+  active
+  disabled
+
+  @@map("account_status")
+}
+
+enum GymRole {
+  admin
+  reception
+  instructor
+  member
+
+  @@map("gym_role_kind")
+}
+
+/// Platform-level directory of tenants. Not RLS-protected: it holds no personal data, and login
+/// has to list a user's gyms before any gym context exists.
+model Gym {
+  id                  String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  slug                String    @unique
+  name                String
+  contactEmail        String?   @map("contact_email")
+  phone               String?
+  address             String?
+  timezone            String    @default("Europe/Madrid")
+  locale              String    @default("es")
+  /// Day of month fees fall due (1–28; 28 so every month has it). Used from Release 2.
+  feeDueDay           Int       @default(5) @map("fee_due_day") @db.SmallInt
+  /// Attendance drop, in % of the member's own average, that raises a dropout alert. Release 4.
+  dropoutThresholdPct Int       @default(50) @map("dropout_threshold_pct") @db.SmallInt
+  status              GymStatus @default(active)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  roles     GymRoleAssignment[]
+  auditLogs AuditLog[]
+  sessions  AuthSession[]
+
+  @@map("gym")
+}
+
+/// Global login identity. RLS: visible only to itself and to gyms where it holds a role.
+model UserAccount {
+  id              String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  /// Always lower-case (enforced by a CHECK in the migration), so uniqueness is case-insensitive
+  /// without the citext extension.
+  email           String        @unique
+  displayName     String        @map("display_name")
+  /// Null until the account sets a password (setup link), and for students using passwordless
+  /// login from Release 3.
+  passwordHash    String?       @map("password_hash")
+  isPlatformAdmin Boolean       @default(false) @map("is_platform_admin")
+  status          AccountStatus @default(active)
+  lastLoginAt     DateTime?     @map("last_login_at") @db.Timestamptz
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  roles          GymRoleAssignment[]
+  sessions       AuthSession[]
+  passwordTokens PasswordToken[]
+
+  @@map("user_account")
+}
+
+model GymRoleAssignment {
+  gymId     String   @map("gym_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  role      GymRole
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  gym  Gym         @relation(fields: [gymId], references: [id])
+  user UserAccount @relation(fields: [userId], references: [id])
+
+  @@id([gymId, userId, role])
+  @@index([userId])
+  @@map("gym_role")
+}
+
+/// Opaque session: the cookie holds a random token, this row holds only its SHA-256.
+model AuthSession {
+  id         String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  /// Null only for a platform admin who belongs to no gym.
+  gymId      String?   @map("gym_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  userAgent  String?   @map("user_agent")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz
+
+  user UserAccount @relation(fields: [userId], references: [id])
+  gym  Gym?        @relation(fields: [gymId], references: [id])
+
+  @@index([userId])
+  @@map("auth_session")
+}
+
+/// Failed and successful attempts, for per-account lockout. IP-based throttling alone fails
+/// here: the whole gym shares one public IP.
+model LoginAttempt {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  email     String
+  ip        String?
+  succeeded Boolean
+  at        DateTime @default(now()) @db.Timestamptz
+
+  @@index([email, at])
+  @@map("login_attempt")
+}
+
+/// One-time link to set a password (first setup or reset). Only the hash is stored.
+model PasswordToken {
+  id        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz
+  usedAt    DateTime? @map("used_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user UserAccount @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("password_token")
+}
+
+/// Append-only: bjj_app has INSERT and SELECT only (see migration). Records who changed what in
+/// payments, attendance and ranks from Release 1 on; in Release 0, gym and staff management.
+model AuditLog {
+  id          String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId       String   @map("gym_id") @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  entity      String
+  entityId    String   @map("entity_id")
+  action      String
+  before      Json?
+  after       Json?
+  at          DateTime @default(now()) @db.Timestamptz
+
+  gym Gym @relation(fields: [gymId], references: [id])
+
+  @@index([gymId, entity, entityId])
+  @@index([gymId, at])
+  @@map("audit_log")
+}
