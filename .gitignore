@@ -1,0 +1,16 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+playwright-report/
+test-results/
+/tmp/
+*.log
+.DS_Store
+
+# Generated at build time (prisma generate) — never edited, never committed.
+apps/api/src/generated/
+dev-dist/

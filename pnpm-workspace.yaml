@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Native/postinstall builds we trust explicitly; pnpm 10 blocks the rest by default.
+onlyBuiltDependencies:
+  - '@prisma/engines'
+  - '@swc/core'
+  - esbuild
+  - prisma
+  - sharp
