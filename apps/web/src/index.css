@@ -1,0 +1,24 @@
+@import 'tailwindcss';
+
+/*
+ * Tailwind 4: custom classes that other classes @apply must be declared with @utility —
+ * `@layer components` + @apply of a sibling class fails with "Cannot apply unknown utility".
+ * Touch targets are 44px minimum (min-h-11; WCAG 2.5.5 / Apple HIG): reception uses a tablet.
+ */
+@utility btn {
+  @apply inline-flex min-h-11 items-center justify-center rounded-lg px-4 font-medium transition
+    disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900;
+}
+@utility btn-primary {
+  @apply btn bg-slate-900 text-white hover:bg-slate-700;
+}
+@utility btn-secondary {
+  @apply btn border border-slate-300 bg-white text-slate-900 hover:bg-slate-100;
+}
+@utility field {
+  @apply min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base
+    focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20;
+}
+@utility label {
+  @apply mb-1 block text-sm font-medium text-slate-700;
+}

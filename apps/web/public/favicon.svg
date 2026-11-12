@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Placeholder mark (a belt with a black bar and stripes) until the gym's logo is decided. -->
+  <rect width="512" height="512" rx="96" fill="#0f172a"/>
+  <rect x="64" y="216" width="384" height="80" rx="12" fill="#f8fafc"/>
+  <rect x="300" y="216" width="96" height="80" fill="#111827"/>
+  <rect x="318" y="216" width="12" height="80" fill="#f8fafc"/>
+  <rect x="342" y="216" width="12" height="80" fill="#f8fafc"/>
+  <rect x="366" y="216" width="12" height="80" fill="#f8fafc"/>
+</svg>
