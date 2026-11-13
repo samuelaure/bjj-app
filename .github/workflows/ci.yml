@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: bjj_owner
+          POSTGRES_PASSWORD: ci_owner_password
+          POSTGRES_DB: bjj_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U bjj_owner -d bjj_test" --health-interval 2s --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgresql://bjj_app:ci_app_password@localhost:5432/bjj_test
+      TEST_MIGRATION_DATABASE_URL: postgresql://bjj_owner:ci_owner_password@localhost:5432/bjj_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # Same role bootstrap as dev and production, so CI tests the real two-role RLS setup.
+      - name: Create the RLS-restricted application role
+        run: sh infra/postgres/init-roles.sh
+        env:
+          PGHOST: localhost
+          PGPASSWORD: ci_owner_password
+          POSTGRES_USER: bjj_owner
+          POSTGRES_DB: bjj_test
+          APP_DB_PASSWORD: ci_app_password
+
+      - run: pnpm --filter @bjj/shared build
+      - run: pnpm --filter @bjj/api exec prisma generate
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm --filter @bjj/web build
