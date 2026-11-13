@@ -1,0 +1,26 @@
+# Local development and tests only. Bound to 127.0.0.1 — never 0.0.0.0, even locally.
+# Port 5434 so it does not collide with other local Postgres instances.
+name: bjj-dev
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: bjj_owner
+      POSTGRES_PASSWORD: dev_owner_password
+      POSTGRES_DB: bjj
+      APP_DB_PASSWORD: dev_app_password
+    ports:
+      - '127.0.0.1:5434:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
+      - ./postgres/create-test-db.sql:/docker-entrypoint-initdb.d/20-create-test-db.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U bjj_owner -d bjj']
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

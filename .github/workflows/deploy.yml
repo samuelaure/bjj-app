@@ -1,0 +1,104 @@
+name: Deploy
+
+# Staging deploys on every push to main. Production only by hand — the one documented command:
+#   gh workflow run deploy.yml -f environment=production
+# and the GitHub Environment "production" can additionally require Samuel's approval.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options: [staging, production]
+        default: staging
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy-${{ inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+env:
+  TAG: sha-${{ github.sha }}
+  REGISTRY: ghcr.io/${{ github.repository_owner }}
+
+jobs:
+  images:
+    # Off until the VPS exists (docs/deploy.md, step 6 sets DEPLOY_ENABLED=true): before that, every
+    # push to main would show a failed deploy, and a red check that is "expected" teaches everyone
+    # to ignore red checks.
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and push images
+        # Plain docker CLI instead of third-party build actions: fewer dependencies in the
+        # pipeline that holds production credentials.
+        run: |
+          set -eu
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker build --target runtime -t "$REGISTRY/bjj-app:$TAG" .
+          docker build --target migrate -t "$REGISTRY/bjj-app-migrate:$TAG" .
+          docker build -t "$REGISTRY/bjj-app-backup:$TAG" infra/backup
+          for image in bjj-app bjj-app-migrate bjj-app-backup; do docker push "$REGISTRY/$image:$TAG"; done
+
+  deploy:
+    needs: images
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'staging' }}
+    env:
+      DEPLOY_ENV: ${{ inputs.environment || 'staging' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Prepare SSH
+        run: |
+          set -eu
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "${{ secrets.VPS_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+
+      - name: Write the environment's .env
+        env:
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+        run: |
+          set -eu
+          # The secret is the source of truth. Normalise CRLF and refuse an empty or truncated file
+          # (a secret once held a single "-" and every deploy overwrote the server's .env with it).
+          printf '%s\n' "$ENV_FILE" | tr -d '\r' | grep -v '^IMAGE_TAG=' > deploy.env
+          echo "IMAGE_TAG=$TAG" >> deploy.env
+          for key in BJJ_ENV APP_HOST OWNER_DB_PASSWORD APP_DB_PASSWORD BACKUP_AGE_RECIPIENT; do
+            grep -q "^$key=." deploy.env || { echo "ENV_FILE is missing $key" >&2; exit 1; }
+          done
+          grep -q "^BJJ_ENV=$DEPLOY_ENV$" deploy.env || { echo "ENV_FILE is for another environment" >&2; exit 1; }
+
+      - name: Upload and run
+        env:
+          HOST: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+        run: |
+          set -eu
+          dir="apps/bjj-$DEPLOY_ENV"
+          ssh "$HOST" "mkdir -p $dir"
+          scp infra/compose.app.yml "$HOST:$dir/docker-compose.yml"
+          scp infra/postgres/init-roles.sh infra/deploy/remote-deploy.sh "$HOST:$dir/"
+          scp deploy.env "$HOST:$dir/.env"
+          ssh "$HOST" "chmod 600 $dir/.env && chmod +x $dir/remote-deploy.sh"
+          echo "${{ secrets.GITHUB_TOKEN }}" | ssh "$HOST" "$dir/remote-deploy.sh ${{ github.actor }}"
+
+      - name: Verify from outside
+        run: |
+          set -eu
+          host=$(grep '^APP_HOST=' deploy.env | cut -d= -f2)
+          for i in 1 2 3; do
+            sleep 3
+            curl -fsS "https://$host/api/health" | grep -q '"ok"'
+          done
+          echo "https://$host is healthy"
+
+      - name: Remove secrets from the runner
+        if: always()
+        run: rm -f deploy.env ~/.ssh/id_ed25519

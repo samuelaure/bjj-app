@@ -1,0 +1,62 @@
+name: Weekly restore test
+
+# Restores the newest production backup into a throwaway Postgres and checks it row by row.
+# Runs here rather than on the VPS because it needs the age *private* key, which is kept off the
+# server: a compromised server must not be able to read its own backups.
+on:
+  schedule:
+    - cron: '0 6 * * 1' # Mondays 06:00 UTC, after Sunday night's backup
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    environment: production
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: throwaway
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install tools
+        run: |
+          set -eu
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age rclone
+          # Ubuntu's client may be older than the server; pg_restore must be >= the dump's version.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-18
+          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+      - name: Restore and verify
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: throwaway
+          R2_BUCKET: ${{ vars.BACKUP_R2_BUCKET }}
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ENDPOINT: ${{ vars.BACKUP_R2_ENDPOINT }}
+          # Read-only R2 token, separate from the server's write token.
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.BACKUP_R2_READ_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_READ_SECRET_ACCESS_KEY }}
+          AGE_IDENTITY: ${{ secrets.BACKUP_AGE_IDENTITY }}
+        run: |
+          set -eu
+          umask 077
+          printf '%s\n' "$AGE_IDENTITY" > "$RUNNER_TEMP/age.key"
+          AGE_IDENTITY_FILE="$RUNNER_TEMP/age.key" sh infra/backup/restore-test.sh production
+          rm -f "$RUNNER_TEMP/age.key"
+      # A second healthchecks.io check, so a restore test that stops running is noticed too.
+      - name: Report
+        if: always()
+        run: |
+          suffix=$([ "${{ job.status }}" = "success" ] && echo "" || echo "/fail")
+          curl -fsS -m 10 --retry 3 -o /dev/null "${{ secrets.RESTORE_HC_PING_URL }}$suffix" || true

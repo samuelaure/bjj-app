@@ -1,0 +1,95 @@
+# One environment of the app (staging or production). The deploy copies this file to
+# ~/apps/bjj-<env>/docker-compose.yml next to that environment's .env (from the GitHub secret
+# <ENV>_ENV_FILE). Same file for both environments; only the .env differs.
+#
+# Networks:
+#   db      internal-only: Postgres is reachable by the api, migrate and backup, never from
+#           outside and never published on a host port.
+#   egress  outbound internet (backup → R2; api → Telegram/email from Release 3).
+#   web     shared with Traefik, which routes HTTPS to the api.
+name: bjj-${BJJ_ENV:?set BJJ_ENV}
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bjj_owner
+      POSTGRES_PASSWORD: ${OWNER_DB_PASSWORD:?}
+      POSTGRES_DB: bjj
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
+    networks: [db]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U bjj_owner -d bjj']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # One-shot: `docker compose run --rm migrate` in the deploy, before the api is replaced.
+  migrate:
+    image: ghcr.io/samuelaure/bjj-app-migrate:${IMAGE_TAG:?}
+    profiles: [tools]
+    environment:
+      MIGRATION_DATABASE_URL: postgresql://bjj_owner:${OWNER_DB_PASSWORD}@postgres:5432/bjj
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [db]
+
+  api:
+    image: ghcr.io/samuelaure/bjj-app:${IMAGE_TAG:?}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://bjj_app:${APP_DB_PASSWORD}@postgres:5432/bjj
+      APP_ORIGIN: https://${APP_HOST:?}
+      COOKIE_SECURE: 'true'
+      TRUST_PROXY_HOPS: '1'
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [db, egress, web]
+    # List syntax on purpose: compose interpolates variables in label VALUES but not in mapping
+    # KEYS. In mapping form `routers.bjj-${BJJ_ENV}` reached Traefik literally, so staging and
+    # production would have defined the same router (caught by `docker compose config`). In list
+    # form the whole "key=value" string is a value and gets interpolated.
+    # The port is explicit: Traefik v3 on this Docker engine reported "port is missing" despite
+    # EXPOSE 3000 in the image (measured with a local Traefik, 2026-11-27).
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.bjj-${BJJ_ENV}.rule=Host(`${APP_HOST}`)
+      - traefik.http.routers.bjj-${BJJ_ENV}.entrypoints=websecure
+      - traefik.http.routers.bjj-${BJJ_ENV}.service=bjj-${BJJ_ENV}
+      - traefik.http.services.bjj-${BJJ_ENV}.loadbalancer.server.port=3000
+
+  backup:
+    image: ghcr.io/samuelaure/bjj-app-backup:${IMAGE_TAG:?}
+    restart: unless-stopped
+    environment:
+      BJJ_ENV: ${BJJ_ENV}
+      PGHOST: postgres
+      PGUSER: bjj_owner
+      PGPASSWORD: ${OWNER_DB_PASSWORD}
+      PGDATABASE: bjj
+      AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:?}
+      R2_BUCKET: ${BACKUP_R2_BUCKET:?}
+      RCLONE_CONFIG_R2_TYPE: s3
+      RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+      RCLONE_CONFIG_R2_ENDPOINT: ${BACKUP_R2_ENDPOINT:?}
+      RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${BACKUP_R2_ACCESS_KEY_ID:?}
+      RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${BACKUP_R2_SECRET_ACCESS_KEY:?}
+      RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
+      HC_PING_URL: ${BACKUP_HC_PING_URL:?}
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [db, egress]
+
+volumes:
+  pgdata:
+
+networks:
+  db:
+    internal: true
+  egress: {}
+  web:
+    external: true

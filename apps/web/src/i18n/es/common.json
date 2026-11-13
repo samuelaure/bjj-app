@@ -1,0 +1,87 @@
+{
+  "app": { "name": "BJJ Academia" },
+  "actions": {
+    "logout": "Cerrar sesión",
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "create": "Crear",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "back": "Volver"
+  },
+  "login": {
+    "title": "Iniciar sesión",
+    "email": "Correo electrónico",
+    "password": "Contraseña",
+    "submit": "Entrar",
+    "chooseGym": "Elige tu gimnasio"
+  },
+  "setPassword": {
+    "title": "Elige tu contraseña",
+    "help": "Mínimo 12 caracteres. Una frase de varias palabras es fácil de recordar y difícil de adivinar.",
+    "password": "Nueva contraseña",
+    "confirm": "Repite la contraseña",
+    "mismatch": "Las contraseñas no coinciden.",
+    "submit": "Guardar contraseña",
+    "done": "Contraseña guardada. Ya puedes iniciar sesión.",
+    "goToLogin": "Ir a iniciar sesión"
+  },
+  "home": {
+    "greeting": "Hola, {{name}}",
+    "comingSoon": "Aquí aparecerán alumnos, clases y asistencia en la próxima versión.",
+    "switchGym": "Cambiar de gimnasio"
+  },
+  "nav": { "home": "Inicio", "staff": "Equipo", "platform": "Plataforma" },
+  "roles": {
+    "admin": "Administración",
+    "reception": "Recepción",
+    "instructor": "Instructor",
+    "member": "Alumno"
+  },
+  "staff": {
+    "title": "Equipo del gimnasio",
+    "add": "Añadir persona",
+    "name": "Nombre",
+    "email": "Correo electrónico",
+    "roles": "Funciones",
+    "pending": "Pendiente de activar",
+    "newLink": "Nuevo enlace de contraseña",
+    "linkTitle": "Enlace para elegir contraseña",
+    "linkHelp": "Envíaselo a esta persona. Sirve una sola vez y caduca en 72 horas.",
+    "linkNone": "Esta persona ya tiene cuenta en otro gimnasio: puede entrar con su contraseña de siempre."
+  },
+  "platform": {
+    "title": "Gimnasios",
+    "add": "Nuevo gimnasio",
+    "gymName": "Nombre del gimnasio",
+    "slug": "Identificador (sin espacios)",
+    "adminName": "Nombre del administrador",
+    "adminEmail": "Correo del administrador"
+  },
+  "install": {
+    "ios": "Para instalar la app: pulsa Compartir y luego «Añadir a pantalla de inicio».",
+    "android": "Instalar la app en este dispositivo",
+    "dismiss": "Ahora no"
+  },
+  "errors": {
+    "generic": "Algo ha fallado. Inténtalo de nuevo.",
+    "network": "Sin conexión con el servidor. Revisa internet e inténtalo de nuevo.",
+    "validation": "Revisa los datos del formulario.",
+    "not_found": "No encontrado.",
+    "auth": {
+      "unauthenticated": "Tu sesión ha terminado. Vuelve a iniciar sesión.",
+      "invalid_credentials": "Correo o contraseña incorrectos.",
+      "locked": "Demasiados intentos. Espera 15 minutos e inténtalo de nuevo.",
+      "forbidden": "No tienes permiso para hacer esto.",
+      "no_gym": "Tu cuenta no está vinculada a ningún gimnasio.",
+      "not_in_gym": "No perteneces a ese gimnasio.",
+      "invalid_link": "El enlace no es válido o ha caducado. Pide uno nuevo.",
+      "bad_origin": "Petición no permitida."
+    },
+    "staff": {
+      "cannot_demote_self": "No puedes quitarte a ti mismo la función de administración.",
+      "password_link_not_allowed": "Esta persona también pertenece a otro gimnasio; debe restablecer su contraseña por su cuenta."
+    },
+    "platform": { "slug_taken": "Ese identificador ya está en uso." }
+  }
+}
