@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/dev-dist
+**/.env
+**/.env.*
+**/coverage
+**/src/generated
+.git
+tmp
+docs
+infra
