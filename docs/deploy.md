@@ -24,9 +24,12 @@ ssh nau 'cat >> ~/.ssh/authorized_keys' < bjj-deploy.pub
 
 ## 2. DNS ⚑
 
-A records for `bjj.9nau.com` and `staging.bjj.9nau.com` → the VPS IPv4, **DNS only (grey cloud)**:
-the gateway's `letsencrypt` resolver uses the TLS-ALPN challenge, which cannot pass through
-Cloudflare's proxy. (Load the `cloudflare-ops` skill for this step.)
+A records for `bjj.9nau.com` and `bjj-staging.9nau.com` → the VPS IPv4, **proxied** like the rest of
+`9nau.com` (done 2026-11-27). Staging is `bjj-staging`, not `staging.bjj`: Cloudflare's free edge
+certificate covers `*.9nau.com` only one level deep, so a second-level name fails TLS at the edge.
+Behind the proxy the origin certificate comes from the gateway's `letsencrypt-dns` resolver, and the
+API reads the client address from `CF-Connecting-IP` (`apps/api/src/common/client-ip.ts`).
+(Load the `cloudflare-ops` skill for this step.)
 
 ## 3. Gateway network
 

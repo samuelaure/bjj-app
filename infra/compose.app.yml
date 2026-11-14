@@ -56,6 +56,7 @@ services:
       APP_ORIGIN: https://${APP_HOST:?}
       COOKIE_SECURE: 'true'
       TRUST_PROXY_HOPS: '1'
+      BEHIND_CLOUDFLARE: 'true'
     depends_on:
       postgres: { condition: service_healthy }
     networks: [db, egress, bjj-network]
@@ -73,9 +74,11 @@ services:
       - traefik.enable=true
       - traefik.http.routers.bjj-${BJJ_ENV}.rule=Host(`${APP_HOST}`)
       - traefik.http.routers.bjj-${BJJ_ENV}.entrypoints=websecure
-      # The gateway sets no default resolver on websecure, so each router names one. `letsencrypt`
-      # is its TLS-ALPN resolver: the DNS record must be "DNS only" (grey cloud) for it to pass.
-      - traefik.http.routers.bjj-${BJJ_ENV}.tls.certresolver=letsencrypt
+      # The gateway sets no default resolver on websecure, so each router names one. The records
+      # are proxied (orange cloud, like the rest of 9nau.com), so only the DNS-challenge resolver
+      # can issue: the gateway's TLS-ALPN `letsencrypt` resolver fails behind the proxy, which is
+      # what its logs show for violetacuesta.com on every retry (2026-11-27).
+      - traefik.http.routers.bjj-${BJJ_ENV}.tls.certresolver=letsencrypt-dns
       - traefik.http.routers.bjj-${BJJ_ENV}.service=bjj-${BJJ_ENV}
       - traefik.http.services.bjj-${BJJ_ENV}.loadbalancer.server.port=3000
       # The gateway's default network is nau-network; without this it would try to reach the api
