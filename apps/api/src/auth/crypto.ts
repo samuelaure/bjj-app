@@ -16,7 +16,7 @@ export function hashToken(token: string): string {
 }
 
 // argon2id with the library defaults (m=19456 KiB, t=2, p=1 — the OWASP minimum). Measured
-// ~40 ms per hash on a dev laptop; revisit on the CX22 if login feels slow.
+// ~40 ms per hash on a dev laptop; revisit on the server if login feels slow.
 export const hashPassword = (password: string) => hash(password);
 export const verifyPassword = (passwordHash: string, password: string) =>
   verify(passwordHash, password);

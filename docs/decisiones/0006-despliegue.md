@@ -2,8 +2,14 @@
 
 **Date:** 2026-11-27 · **Status:** accepted
 
-- Dedicated Hetzner VPS (separate from the naŭ server): a commercial multi-gym product holding
-  minors' data should not share a blast radius with unrelated systems.
+- **Runs on the naŭ VPS**, behind its existing gateway (`nau-gateway`, Traefik v3). Changed
+  2026-11-27 by Samuel from the original plan of a dedicated VPS: one box to operate instead of
+  two. Accepted trade-off: root on that server (or a container escape from any of its ~25
+  containers) reaches this app's data, minors' included; a dedicated VPS would not share that
+  blast radius. Moving later is cheap — two compose projects, a DNS change and a restored backup.
+- Isolation on the shared box: the api is the only container on `bjj-network`, which the gateway
+  joins (as with the client sites' networks); Postgres is on an `internal` network with no host
+  port; every container has a memory cap.
 - **Staging deploys on every push to `main`; production only by hand**
   (`gh workflow run deploy.yml -f environment=production`), optionally gated by approval on the
   GitHub Environment. Deploys stay off until `DEPLOY_ENABLED=true` is set (no permanently-red check
