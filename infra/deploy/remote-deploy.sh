@@ -9,6 +9,15 @@ set -eu
 cd "$(dirname "$0")"
 ghcr_user="${1:?usage: remote-deploy.sh <ghcr-user> < token}"
 
+# The gateway is naŭ's (shared server, decision 0006) and joins bjj-network from the naŭ repo's
+# compose. If a gateway redeploy ever drops it, the app would still start healthy and serve 404s
+# from outside; fail here instead, with the cause named.
+# One name per line + exact-line match: `grep -w` counts `-` as a word boundary, so it accepted a
+# container named nau-gateway-old (tested).
+docker network inspect bjj-network --format '{{range .Containers}}{{println .Name}}{{end}}' \
+  | grep -qx nau-gateway \
+  || { echo "nau-gateway is not attached to bjj-network (docs/deploy.md §3)" >&2; exit 1; }
+
 docker login ghcr.io -u "$ghcr_user" --password-stdin >/dev/null
 docker compose pull api backup
 docker compose --profile tools pull migrate

@@ -6,7 +6,13 @@
 #   db      internal-only: Postgres is reachable by the api, migrate and backup, never from
 #           outside and never published on a host port.
 #   egress  outbound internet (backup → R2; api → Telegram/email from Release 3).
-#   web     shared with Traefik, which routes HTTPS to the api.
+#   bjj-network  shared with the server's gateway (`nau-gateway`, Traefik v3), which routes HTTPS
+#           to the api. Only the api joins it. Its own network rather than `nau-network`, the way
+#           violeta-network and karen-network are: on nau-network the api could reach naŭ's
+#           Postgres and Redis, and naŭ's services could reach this api from the inside.
+# Shared server (the naŭ VPS, 7.6 GB, ~5 GB available on 2026-11-27): every service has a memory
+# cap so a leak here cannot starve naŭ or the client sites. Both environments at their caps total
+# 2.5 GB.
 name: bjj-${BJJ_ENV:?set BJJ_ENV}
 
 services:
@@ -27,6 +33,10 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+    deploy:
+      resources:
+        limits:
+          memory: 512M
 
   # One-shot: `docker compose run --rm migrate` in the deploy, before the api is replaced.
   migrate:
@@ -48,7 +58,11 @@ services:
       TRUST_PROXY_HOPS: '1'
     depends_on:
       postgres: { condition: service_healthy }
-    networks: [db, egress, web]
+    networks: [db, egress, bjj-network]
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     # List syntax on purpose: compose interpolates variables in label VALUES but not in mapping
     # KEYS. In mapping form `routers.bjj-${BJJ_ENV}` reached Traefik literally, so staging and
     # production would have defined the same router (caught by `docker compose config`). In list
@@ -59,8 +73,14 @@ services:
       - traefik.enable=true
       - traefik.http.routers.bjj-${BJJ_ENV}.rule=Host(`${APP_HOST}`)
       - traefik.http.routers.bjj-${BJJ_ENV}.entrypoints=websecure
+      # The gateway sets no default resolver on websecure, so each router names one. `letsencrypt`
+      # is its TLS-ALPN resolver: the DNS record must be "DNS only" (grey cloud) for it to pass.
+      - traefik.http.routers.bjj-${BJJ_ENV}.tls.certresolver=letsencrypt
       - traefik.http.routers.bjj-${BJJ_ENV}.service=bjj-${BJJ_ENV}
       - traefik.http.services.bjj-${BJJ_ENV}.loadbalancer.server.port=3000
+      # The gateway's default network is nau-network; without this it would try to reach the api
+      # through a network the api is not on.
+      - traefik.docker.network=bjj-network
 
   backup:
     image: ghcr.io/samuelaure/bjj-app-backup:${IMAGE_TAG:?}
@@ -83,6 +103,10 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
     networks: [db, egress]
+    deploy:
+      resources:
+        limits:
+          memory: 256M
 
 volumes:
   pgdata:
@@ -91,5 +115,6 @@ networks:
   db:
     internal: true
   egress: {}
-  web:
+  # Created once on the server (docs/deploy.md §3), shared by staging and production.
+  bjj-network:
     external: true

@@ -47,7 +47,6 @@ bjj-app/
 │   └── shared/         Zod schemas, DTO types, role/permission constants, shared by api and web
 ├── infra/
 │   ├── compose.prod.yml, compose.staging.yml, compose.dev.yml
-│   ├── traefik/
 │   └── backup/         dump, encrypt, upload and restore-test scripts
 ├── docs/
 │   ├── decisiones/     one short page per technical decision
@@ -155,6 +154,8 @@ decision in Release 6:
 
 - **VPS:** a new Hetzner CX22 (about €5/month) in an EU region (Falkenstein or Nuremberg), separate from the
   naŭ server. Docker Compose with Traefik and Let's Encrypt.
+  _Changed in the build:_ runs on the naŭ VPS behind its existing Traefik gateway, on its own
+  `bjj-network` (decision 0006).
 - **Environments:** `bjj.9nau.com` (production) and `staging.bjj.9nau.com`. They run as separate compose
   projects with separate databases and credentials. Staging only ever holds fictitious seed data.
 - **Deploy:** CI builds the images and pushes them to GHCR. Staging deploys on every push to

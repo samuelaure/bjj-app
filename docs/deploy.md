@@ -9,37 +9,40 @@ gh workflow run deploy.yml -f environment=production   # staging deploys by itse
 Everything below is the **one-time setup**, in order. Steps marked ⚑ need Samuel (accounts,
 credentials, DNS).
 
-## 1. VPS ⚑
+## 1. Server
 
-Hetzner CX22, Ubuntu 24.04, EU region (Falkenstein or Nuremberg). Separate from the naŭ server
-(decision 0006). Hetzner Cloud firewall: allow inbound 22, 80, 443 only.
+The naŭ VPS (Hetzner, Ubuntu 24.04, Docker), shared with naŭ and several client systems — decision 0006. Load the `vps-ops` skill before touching it: most of what runs there is not this app. Each
+environment lives in `~/apps/bjj-<env>/` as root, like every other service on the box.
+
+The deploy authenticates with an ed25519 key made for this repository only, so it can be revoked
+without touching naŭ's deploy key:
 
 ```bash
-# as root, once
-apt-get update && apt-get -y upgrade
-curl -fsSL https://get.docker.com | sh          # Docker Engine + compose plugin
-adduser --disabled-password --gecos '' deploy && usermod -aG docker deploy
-install -d -m 700 -o deploy -g deploy /home/deploy/.ssh
-# put the deploy public key (step 4) in /home/deploy/.ssh/authorized_keys, mode 600
+ssh-keygen -t ed25519 -N '' -C 'github-actions bjj-app' -f bjj-deploy
+ssh nau 'cat >> ~/.ssh/authorized_keys' < bjj-deploy.pub
 ```
-
-Disable SSH password login (`PasswordAuthentication no`) before anything else is exposed.
 
 ## 2. DNS ⚑
 
-A records for `bjj.9nau.com` and `staging.bjj.9nau.com` → VPS IPv4, **DNS only (grey cloud)**: the
-TLS-ALPN certificate challenge cannot pass through Cloudflare's proxy. (Load the `cloudflare-ops`
-skill for this step.)
+A records for `bjj.9nau.com` and `staging.bjj.9nau.com` → the VPS IPv4, **DNS only (grey cloud)**:
+the gateway's `letsencrypt` resolver uses the TLS-ALPN challenge, which cannot pass through
+Cloudflare's proxy. (Load the `cloudflare-ops` skill for this step.)
 
-## 3. Gateway
+## 3. Gateway network
+
+The gateway (`nau-gateway`) belongs to the naŭ repo (`docker-compose.yml` at its root, shipped by
+`ci-gateway.yml`). The app reaches it through its own network, `bjj-network`, the same way the
+client sites use `violeta-network` and `karen-network`:
 
 ```bash
-# as deploy
-mkdir -p ~/apps/traefik && cd ~/apps/traefik
-# copy infra/traefik/compose.yml here as docker-compose.yml
-echo 'ACME_EMAIL=<address for Let'"'"'s Encrypt expiry notices>' > .env
-docker compose up -d
+ssh nau 'docker network create bjj-network && docker network connect bjj-network nau-gateway'
 ```
+
+`docker network connect` attaches the running gateway with no restart, but it does not survive the
+gateway being recreated. The permanent half is in the naŭ repo — `bjj-network` in the gateway's
+`networks:` list and as an `external` network — and must land there before the next gateway
+deploy, or that deploy silently detaches this app. `remote-deploy.sh` refuses to deploy while the
+gateway is not on the network, so a detached gateway shows up as a red deploy, not as a 404.
 
 ## 4. GitHub ⚑
 
@@ -47,9 +50,9 @@ Repository secrets (Settings → Secrets → Actions):
 
 | Secret            | Value                                                     |
 | ----------------- | --------------------------------------------------------- |
-| `VPS_HOST`        | VPS IP or hostname                                        |
-| `VPS_USER`        | `deploy`                                                  |
-| `VPS_SSH_KEY`     | private half of a new ed25519 key made for this repo only |
+| `VPS_HOST`        | the naŭ VPS IPv4                                          |
+| `VPS_USER`        | `root` (as every other deploy on the box)                 |
+| `VPS_SSH_KEY`     | contents of `bjj-deploy` (§1); then delete the local copy |
 | `VPS_KNOWN_HOSTS` | output of `ssh-keyscan -t ed25519 <VPS_HOST>`             |
 
 Environments `staging` and `production` (Settings → Environments), each with secret `ENV_FILE`:
@@ -90,13 +93,13 @@ gh workflow run deploy.yml -f environment=staging
 Then create the platform admin (once per environment) and open the printed link:
 
 ```bash
-ssh deploy@<VPS_HOST> 'cd ~/apps/bjj-staging && docker compose exec api node dist/cli.js create-platform-admin --email <you> --name "<your name>"'
+ssh nau 'cd ~/apps/bjj-staging && docker compose exec api node dist/cli.js create-platform-admin --email <you> --name "<your name>"'
 ```
 
 ## 7. Prove the backups (Release 0 acceptance)
 
 ```bash
-ssh deploy@<VPS_HOST> 'cd ~/apps/bjj-production && docker compose exec backup backup.sh'
+ssh nau 'cd ~/apps/bjj-production && docker compose exec backup backup.sh'
 gh workflow run restore-test.yml
 ```
 
