@@ -4,10 +4,10 @@ import { defineConfig } from 'vitest/config';
 const TEST_DB = {
   app:
     process.env['TEST_DATABASE_URL'] ??
-    'postgresql://bjj_app:dev_app_password@127.0.0.1:5434/bjj_test',
+    'postgresql://bjj_app:dev_app_password@127.0.0.1:5442/bjj_test',
   owner:
     process.env['TEST_MIGRATION_DATABASE_URL'] ??
-    'postgresql://bjj_owner:dev_owner_password@127.0.0.1:5434/bjj_test',
+    'postgresql://bjj_owner:dev_owner_password@127.0.0.1:5442/bjj_test',
 };
 
 const TEST_ENV = {

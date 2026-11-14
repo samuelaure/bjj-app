@@ -1,5 +1,7 @@
 # Local development and tests only. Bound to 127.0.0.1 — never 0.0.0.0, even locally.
-# Port 5434 so it does not collide with other local Postgres instances.
+# Port 5442: 5432-5436 are already taken by the naŭ dev stack and conversation-os (checked
+# across every compose file in ~/code on 2026-11-14; 5434 was the first pick and collides with
+# naŭ's nauthenticity database).
 name: bjj-dev
 
 services:
@@ -11,7 +13,7 @@ services:
       POSTGRES_DB: bjj
       APP_DB_PASSWORD: dev_app_password
     ports:
-      - '127.0.0.1:5434:5432'
+      - '127.0.0.1:5442:5432'
     volumes:
       - pgdata:/var/lib/postgresql
       - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro

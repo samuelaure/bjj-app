@@ -32,7 +32,7 @@ Requires Node 22, pnpm 10 and Docker.
 
 ```bash
 pnpm install
-docker compose -f infra/compose.dev.yml up -d        # Postgres 18 on 127.0.0.1:5434
+docker compose -f infra/compose.dev.yml up -d        # Postgres 18 on 127.0.0.1:5442
 cp apps/api/.env.example apps/api/.env
 pnpm --filter @bjj/shared build
 pnpm --filter @bjj/api db:deploy                     # apply migrations
