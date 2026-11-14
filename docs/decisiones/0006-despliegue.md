@@ -25,3 +25,8 @@
   so `routers.bjj-${BJJ_ENV}` reached Traefik literally and both environments would have shared a
   router. The port is explicit because Traefik v3 reported "port is missing" despite `EXPOSE`.
   Both verified with a local Traefik routing two environments by Host header.
+- **Behind Cloudflare's proxy**, like the rest of `9nau.com`: origin certificates come from the
+  gateway's DNS-challenge resolver, staging is `bjj-staging.9nau.com` (the free edge certificate
+  covers one level only), and the API takes the client address from `CF-Connecting-IP` only when
+  the hop is a Cloudflare address — measured on the gateway that `X-Forwarded-For` only ever holds
+  the edge (`common/client-ip.ts`).

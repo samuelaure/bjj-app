@@ -156,7 +156,7 @@ decision in Release 6:
   naŭ server. Docker Compose with Traefik and Let's Encrypt.
   _Changed in the build:_ runs on the naŭ VPS behind its existing Traefik gateway, on its own
   `bjj-network` (decision 0006).
-- **Environments:** `bjj.9nau.com` (production) and `staging.bjj.9nau.com`. They run as separate compose
+- **Environments:** `bjj.9nau.com` (production) and `bjj-staging.9nau.com`. They run as separate compose
   projects with separate databases and credentials. Staging only ever holds fictitious seed data.
 - **Deploy:** CI builds the images and pushes them to GHCR. Staging deploys on every push to
   `main`; production with the single documented command
