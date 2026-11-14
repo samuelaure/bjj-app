@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import cookieParser from 'cookie-parser';
 import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module.js';
+import { cloudflareClientIp } from './common/client-ip.js';
 import { loadConfig } from './config.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -18,6 +19,8 @@ export async function createApp(): Promise<INestApplication> {
   });
   app.setGlobalPrefix('api');
   app.set('trust proxy', config.TRUST_PROXY_HOPS);
+  // First middleware, so the throttler and login attempts all see the same client address.
+  if (config.BEHIND_CLOUDFLARE) app.use(cloudflareClientIp);
   app.disable('x-powered-by');
   app.use(cookieParser());
 

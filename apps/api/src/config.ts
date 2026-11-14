@@ -13,6 +13,12 @@ const envSchema = z.object({
   // Behind Traefik in production: trust exactly one proxy hop so req.ip is the client's address
   // (used for login throttling) and not Traefik's.
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
+  // Production sits behind Cloudflare's proxy too, where the hop Traefik sees is Cloudflare's
+  // edge, not the client: see common/client-ip.ts. Off by default so dev and tests use req.ip.
+  BEHIND_CLOUDFLARE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   // Directory of the built web app (apps/web/dist). Set in the production image; unset in dev,
   // where Vite serves the app and proxies /api.
   WEB_DIST: z.string().optional(),
