@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import type { Member, MonthStatus, TodayClasses, ClassRoster } from '@bjj/shared';
+import type { ClassRoster, DashboardSummary, Member, MonthStatus, TodayClasses } from '@bjj/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { gymDay } from '../src/common/gym-clock.js';
 import { loginAs, ownerPool, resetData, seedGym, seedUser, startApp } from './helpers.js';
@@ -261,5 +261,28 @@ describe('payments', () => {
       .post('/api/payments')
       .send({ personId: status.entries[0]!.personId, month: today.month, amountCents: 100 })
       .expect(404);
+  });
+});
+
+describe('dashboard', () => {
+  it('sums the month from the same data the payments screen shows', async () => {
+    const a = await loginAs(app, 'admin@a.test');
+    const d = (await a.get('/api/dashboard').expect(200)).body as DashboardSummary;
+    const status = (await a.get('/api/payments').expect(200)).body as MonthStatus;
+    expect(d.today).toBe(today.date);
+    expect(d.members.total).toBe(status.entries.length);
+    expect(d.fees.paid).toBe(status.entries.filter((e) => e.status === 'paid').length);
+    expect(d.fees.pending).toBe(status.entries.filter((e) => e.status === 'pending').length);
+    expect(d.attendance.weeks).toHaveLength(4);
+    expect(d.attendance.weeks.at(-1)!.start <= today.date).toBe(true);
+  });
+
+  it('is admin only, and gym B sees an empty gym', async () => {
+    const c = await loginAs(app, 'coach@a.test');
+    await c.get('/api/dashboard').expect(403);
+    const b = await loginAs(app, 'admin@b.test');
+    const d = (await b.get('/api/dashboard').expect(200)).body as DashboardSummary;
+    expect(d.members.total).toBe(0);
+    expect(d.fees.collectedCents).toBe(0);
   });
 });

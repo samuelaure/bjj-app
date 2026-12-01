@@ -45,7 +45,8 @@
     "platform": "Plataforma",
     "attendance": "Asistencia",
     "members": "Miembros",
-    "payments": "Pagos"
+    "payments": "Pagos",
+    "dashboard": "Resumen"
   },
   "roles": {
     "admin": "Administración",
@@ -175,6 +176,8 @@
   },
   "payments": {
     "title": "Pagos",
+    "previousMonth": "Mes anterior",
+    "nextMonth": "Mes siguiente",
     "monthSummary": "{{paid}} al día · {{pending}} pendientes",
     "filterPending": "Pendientes",
     "filterPaid": "Al día",
@@ -188,5 +191,28 @@
     "voidConfirm": "Anular pago",
     "noneInFilter": "Nadie en esta lista.",
     "noPlanHint": "Sin plan asignado"
+  },
+  "dashboard": {
+    "title": "Resumen",
+    "members": "Alumnos activos",
+    "membersDetail": "{{adults}} adultos · {{kids}} niños",
+    "withoutPlan_one": "{{count}} sin plan",
+    "withoutPlan_other": "{{count}} sin plan",
+    "collected": "Cobrado en {{month}}",
+    "ofExpected": "de {{amount}} previstos",
+    "pending_one": "{{count}} pendiente · {{amount}}",
+    "pending_other": "{{count}} pendientes · {{amount}}",
+    "allPaid": "Todo cobrado",
+    "seeWhoOwes": "Ver quién debe",
+    "arrears_one": "{{count}} no pagó {{month}} ({{amount}})",
+    "arrears_other": "{{count}} no pagaron {{month}} ({{amount}})",
+    "attendance": "Asistencias, últimos 30 días",
+    "weekOf": "Sem. {{date}}",
+    "classes": "Media de alumnos por clase",
+    "perSession": "{{average}} por clase · {{sessions}} clases",
+    "inactive": "Sin venir en las últimas 2 semanas",
+    "inactiveNone": "Todos han venido en las últimas 2 semanas.",
+    "lastSeen": "Última vez: {{date}}",
+    "neverSeen": "Sin asistencias registradas"
   }
 }
