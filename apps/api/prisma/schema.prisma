@@ -57,6 +57,9 @@ model Gym {
   roles     GymRoleAssignment[]
   auditLogs AuditLog[]
   sessions  AuthSession[]
+  plans     MembershipPlan[]
+  people    Person[]
+  classes   ClassSchedule[]
 
   @@map("gym")
 }
@@ -100,15 +103,15 @@ model GymRoleAssignment {
 
 /// Opaque session: the cookie holds a random token, this row holds only its SHA-256.
 model AuthSession {
-  id         String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  userId     String    @map("user_id") @db.Uuid
+  id        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
   /// Null only for a platform admin who belongs to no gym.
-  gymId      String?   @map("gym_id") @db.Uuid
-  tokenHash  String    @unique @map("token_hash")
-  userAgent  String?   @map("user_agent")
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  expiresAt  DateTime  @map("expires_at") @db.Timestamptz
-  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz
+  gymId     String?   @map("gym_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  userAgent String?   @map("user_agent")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz
 
   user UserAccount @relation(fields: [userId], references: [id])
   gym  Gym?        @relation(fields: [gymId], references: [id])
@@ -163,4 +166,159 @@ model AuditLog {
   @@index([gymId, entity, entityId])
   @@index([gymId, at])
   @@map("audit_log")
+}
+
+enum PersonKind {
+  adult
+  kid
+  /// Parent or legal guardian of a kid. Not a member: no belt, no plan, no attendance.
+  guardian
+
+  @@map("person_kind")
+}
+
+/// Adult belts and the IBJJF kids' belts, without the white/black-band variants (demo decision,
+/// docs/plan-demo.md). Which belts apply to which kind is checked in the migration.
+enum Belt {
+  white
+  grey
+  yellow
+  orange
+  green
+  blue
+  purple
+  brown
+  black
+
+  @@map("belt")
+}
+
+/// What a member pays per month. Fees are integer cents: no floating point near money.
+model MembershipPlan {
+  id              String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId           String   @map("gym_id") @db.Uuid
+  name            String
+  monthlyFeeCents Int      @map("monthly_fee_cents")
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  gym     Gym      @relation(fields: [gymId], references: [id])
+  members Person[]
+
+  /// Target of composite foreign keys, so a row can only point at a plan of its own gym.
+  @@unique([gymId, id])
+  @@unique([gymId, name])
+  @@map("membership_plan")
+}
+
+/// Members (adults and kids) and kids' guardians. Guardians are people too, so one guardian can
+/// later be linked to several kids and, from Release 3, log in for them.
+model Person {
+  id         String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId      String     @map("gym_id") @db.Uuid
+  kind       PersonKind
+  firstName  String     @map("first_name")
+  lastName   String     @map("last_name")
+  phone      String?
+  email      String?
+  birthDate  DateTime?  @map("birth_date") @db.Date
+  belt       Belt?
+  stripes    Int        @default(0) @db.SmallInt
+  planId     String?    @map("plan_id") @db.Uuid
+  guardianId String?    @map("guardian_id") @db.Uuid
+  joinedOn   DateTime   @default(dbgenerated("CURRENT_DATE")) @map("joined_on") @db.Date
+  /// Members leave by archiving, never by DELETE: their payments and attendance stay history.
+  archivedAt DateTime?  @map("archived_at") @db.Timestamptz
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+
+  gym        Gym             @relation(fields: [gymId], references: [id])
+  /// Composite: the plan and the guardian must belong to the person's own gym (enforced by the FK,
+  /// not only by RLS hiding other gyms' rows).
+  plan       MembershipPlan? @relation(fields: [gymId, planId], references: [gymId, id], map: "person_plan_same_gym")
+  guardian   Person?         @relation("Guardian", fields: [gymId, guardianId], references: [gymId, id], map: "person_guardian_same_gym")
+  wards      Person[]        @relation("Guardian")
+  attendance Attendance[]
+  payments   Payment[]
+
+  @@unique([gymId, id])
+  @@index([gymId, kind])
+  @@map("person")
+}
+
+/// Who a class is for: decides which members the attendance list offers.
+enum ClassAudience {
+  adults
+  kids
+  all
+
+  @@map("class_audience")
+}
+
+/// A weekly recurring class. Times are minutes after midnight in the gym's time zone, not a time
+/// type: Prisma maps TIME to a Date on 1970-01-01 UTC, which invites time-zone bugs for a value
+/// that has no date and no zone.
+model ClassSchedule {
+  id          String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId       String        @map("gym_id") @db.Uuid
+  name        String
+  audience    ClassAudience
+  /// ISO weekday: 1 = Monday … 7 = Sunday.
+  weekday     Int           @db.SmallInt
+  startMinute Int           @map("start_minute") @db.SmallInt
+  endMinute   Int           @map("end_minute") @db.SmallInt
+  active      Boolean       @default(true)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  gym        Gym          @relation(fields: [gymId], references: [id])
+  attendance Attendance[]
+
+  @@unique([gymId, id])
+  @@index([gymId, weekday])
+  @@map("class_schedule")
+}
+
+/// One row per member, class and date. Un-marking sets present = false instead of deleting, so a
+/// mis-tap and its correction both stay visible (business history gets no DELETE).
+model Attendance {
+  id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId      String   @map("gym_id") @db.Uuid
+  scheduleId String   @map("schedule_id") @db.Uuid
+  personId   String   @map("person_id") @db.Uuid
+  classDate  DateTime @map("class_date") @db.Date
+  present    Boolean  @default(true)
+  markedBy   String   @map("marked_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  schedule ClassSchedule @relation(fields: [gymId, scheduleId], references: [gymId, id], map: "attendance_schedule_same_gym")
+  person   Person        @relation(fields: [gymId, personId], references: [gymId, id], map: "attendance_person_same_gym")
+
+  @@unique([scheduleId, personId, classDate])
+  @@index([gymId, classDate])
+  @@map("attendance")
+}
+
+/// A cash payment for one member and one month. Corrections void the row (with a reason) and
+/// record a new one; nothing is updated in place or deleted.
+model Payment {
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId       String    @map("gym_id") @db.Uuid
+  personId    String    @map("person_id") @db.Uuid
+  /// First day of the month the payment covers.
+  period      DateTime  @db.Date
+  amountCents Int       @map("amount_cents")
+  paidOn      DateTime  @map("paid_on") @db.Date
+  recordedBy  String    @map("recorded_by") @db.Uuid
+  voidedAt    DateTime? @map("voided_at") @db.Timestamptz
+  voidReason  String?   @map("void_reason")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  person Person @relation(fields: [gymId, personId], references: [gymId, id], map: "payment_person_same_gym")
+
+  @@index([gymId, period])
+  @@index([personId])
+  @@map("payment")
 }
