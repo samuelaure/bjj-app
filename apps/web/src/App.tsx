@@ -8,6 +8,8 @@ import { RosterPage } from './features/attendance/RosterPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { PortalPage } from './features/portal/PortalPage';
 import { SettingsPage } from './features/settings/SettingsPage';
+import { CheckinDisplayPage, CheckinPage } from './features/checkin/CheckinPages';
+import { SchedulePage } from './features/schedule/SchedulePage';
 import { HomePage } from './features/home/HomePage';
 import { Layout, useAccess } from './features/home/Layout';
 import { MemberFormPage } from './features/members/MemberFormPage';
@@ -61,6 +63,9 @@ const router = createBrowserRouter([
           { path: 'payments', element: <PaymentsPage /> },
           { path: 'summary', element: <DashboardPage /> },
           { path: 'settings', element: <SettingsPage /> },
+          { path: 'schedule', element: <SchedulePage /> },
+          { path: 'checkin', element: <CheckinPage /> },
+          { path: 'checkin/display', element: <CheckinDisplayPage /> },
           { path: 'staff', element: <StaffPage /> },
           { path: 'platform', element: <PlatformPage /> },
           { path: '*', element: <Navigate to="/" replace /> },
