@@ -70,6 +70,8 @@ export const memberInputSchema = z
     belt: z.enum(BELTS),
     stripes: z.number().int().min(0).max(MAX_STRIPES),
     planId: z.uuid().nullable(),
+    /** Day of the month the fee falls due, 1–28 (29–31 don't exist every month). */
+    billingDay: z.number().int().min(1).max(28).nullable().optional().transform((v) => v ?? null),
     guardian: guardianInputSchema.nullable(),
   })
   .superRefine((m, ctx) => {
@@ -83,7 +85,11 @@ export const memberInputSchema = z
 export type MemberInput = z.input<typeof memberInputSchema>;
 export type MemberInputParsed = z.output<typeof memberInputSchema>;
 
-export const paymentStatusSchema = z.enum(['paid', 'pending', 'no_plan']);
+/**
+ * paid: covered until the next due date, which is more than 7 days away. pending: falls due
+ * within 7 days (or today). overdue: the due date has passed unpaid. no_plan: nothing to owe.
+ */
+export const paymentStatusSchema = z.enum(['paid', 'pending', 'overdue', 'no_plan']);
 export type PaymentStatus = z.infer<typeof paymentStatusSchema>;
 
 export type Guardian = {
@@ -107,13 +113,40 @@ export type Member = {
   planId: string | null;
   planName: string | null;
   joinedOn: string;
+  billingDay: number | null;
   guardian: Guardian | null;
-  /** For the current month in the gym's time zone. */
   paymentStatus: PaymentStatus;
+  /** YYYY-MM-DD the next unpaid period falls due; null without a plan. */
+  nextDue: string | null;
+  archived: boolean;
+  isDemo: boolean;
+  /** Whether a portal login is linked (to the member, or for a kid to the guardian). */
+  hasPortal: boolean;
 };
+
+export const PLAN_PERIODS = [1, 3, 6, 12] as const;
 
 export type Plan = {
   id: string;
   name: string;
-  monthlyFeeCents: number;
+  /** Price of one whole period, not per month. */
+  feeCents: number;
+  periodMonths: number;
+  active: boolean;
 };
+
+export const planInputSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  feeCents: z.number().int().min(0).max(1_000_000),
+  periodMonths: z.union([z.literal(1), z.literal(3), z.literal(6), z.literal(12)]),
+  active: z.boolean().optional().default(true),
+});
+export type PlanInput = z.input<typeof planInputSchema>;
+
+export type PaymentMethod = { id: string; name: string; active: boolean };
+export const paymentMethodInputSchema = z.object({
+  name: z.string().trim().min(1).max(40),
+  active: z.boolean().optional().default(true),
+});
+
+export const portalAccessSchema = z.object({ email: z.email().trim().toLowerCase().max(254) });

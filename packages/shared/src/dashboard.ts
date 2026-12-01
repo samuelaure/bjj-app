@@ -9,14 +9,18 @@ export type DashboardSummary = {
   members: { total: number; adults: number; kids: number; withoutPlan: number };
   fees: {
     month: string;
-    expectedCents: number;
+    /** Sum of live payments made (paid on) this calendar month. */
     collectedCents: number;
     paid: number;
+    /** Due within 7 days. */
     pending: number;
     pendingCents: number;
+    /** Past their due date, unpaid. */
+    overdue: number;
+    overdueCents: number;
   };
-  /** Members with a plan who never paid the previous month (they had joined by then). */
-  previousMonth: { month: string; pending: number; pendingCents: number };
+  /** Report-a-payment submissions waiting for the desk. */
+  reportsPending: number;
   attendance: {
     /** Check-ins over the last 30 days, today included. */
     last30Days: number;

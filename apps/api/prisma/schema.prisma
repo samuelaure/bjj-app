@@ -54,12 +54,13 @@ model Gym {
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
-  roles     GymRoleAssignment[]
-  auditLogs AuditLog[]
-  sessions  AuthSession[]
-  plans     MembershipPlan[]
-  people    Person[]
-  classes   ClassSchedule[]
+  roles          GymRoleAssignment[]
+  auditLogs      AuditLog[]
+  sessions       AuthSession[]
+  plans          MembershipPlan[]
+  people         Person[]
+  classes        ClassSchedule[]
+  paymentMethods PaymentMethod[]
 
   @@map("gym")
 }
@@ -82,6 +83,7 @@ model UserAccount {
 
   roles          GymRoleAssignment[]
   sessions       AuthSession[]
+  people         Person[]
   passwordTokens PasswordToken[]
 
   @@map("user_account")
@@ -91,6 +93,8 @@ model GymRoleAssignment {
   gymId     String   @map("gym_id") @db.Uuid
   userId    String   @map("user_id") @db.Uuid
   role      GymRole
+  /// Seeded test login (demo walkthrough); removed by "delete test data".
+  isDemo    Boolean  @default(false) @map("is_demo")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   gym  Gym         @relation(fields: [gymId], references: [id])
@@ -193,15 +197,19 @@ enum Belt {
   @@map("belt")
 }
 
-/// What a member pays per month. Fees are integer cents: no floating point near money.
+/// What a member pays per period. Fees are integer cents: no floating point near money.
 model MembershipPlan {
-  id              String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  gymId           String   @map("gym_id") @db.Uuid
-  name            String
-  monthlyFeeCents Int      @map("monthly_fee_cents")
-  active          Boolean  @default(true)
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  id           String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId        String   @map("gym_id") @db.Uuid
+  name         String
+  /// Price of one whole period (periodMonths months), not per month.
+  feeCents     Int      @map("fee_cents")
+  /// 1, 3, 6 or 12: how many months one payment of feeCents covers.
+  periodMonths Int      @default(1) @map("period_months") @db.SmallInt
+  /// Inactive plans stay on the members who have them but are not offered for new ones.
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
   gym     Gym      @relation(fields: [gymId], references: [id])
   members Person[]
@@ -228,6 +236,12 @@ model Person {
   planId     String?    @map("plan_id") @db.Uuid
   guardianId String?    @map("guardian_id") @db.Uuid
   joinedOn   DateTime   @default(dbgenerated("CURRENT_DATE")) @map("joined_on") @db.Date
+  /// Day of the month this member's fee falls due (1–28). Null for guardians and plan-less members.
+  billingDay Int?       @map("billing_day") @db.SmallInt
+  /// Seeded demo person: removed (with their history) by "delete test data".
+  isDemo     Boolean    @default(false) @map("is_demo")
+  /// Portal login: the member themself, or for a guardian the account that sees their kids.
+  userId     String?    @map("user_id") @db.Uuid
   /// Members leave by archiving, never by DELETE: their payments and attendance stay history.
   archivedAt DateTime?  @map("archived_at") @db.Timestamptz
   createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz
@@ -239,10 +253,13 @@ model Person {
   plan       MembershipPlan? @relation(fields: [gymId, planId], references: [gymId, id], map: "person_plan_same_gym")
   guardian   Person?         @relation("Guardian", fields: [gymId, guardianId], references: [gymId, id], map: "person_guardian_same_gym")
   wards      Person[]        @relation("Guardian")
+  user       UserAccount?    @relation(fields: [userId], references: [id])
   attendance Attendance[]
   payments   Payment[]
+  reports    PaymentReport[]
 
   @@unique([gymId, id])
+  @@unique([gymId, userId])
   @@index([gymId, kind])
   @@map("person")
 }
@@ -301,24 +318,98 @@ model Attendance {
   @@map("attendance")
 }
 
-/// A cash payment for one member and one month. Corrections void the row (with a reason) and
-/// record a new one; nothing is updated in place or deleted.
+/// A payment for one member, covering `monthsCovered` months from `period`. Corrections void the
+/// row (with a reason) and record a new one; nothing is updated in place or deleted.
 model Payment {
-  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  gymId       String    @map("gym_id") @db.Uuid
-  personId    String    @map("person_id") @db.Uuid
+  id            String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId         String    @map("gym_id") @db.Uuid
+  personId      String    @map("person_id") @db.Uuid
   /// First day of the month the payment covers.
-  period      DateTime  @db.Date
-  amountCents Int       @map("amount_cents")
-  paidOn      DateTime  @map("paid_on") @db.Date
-  recordedBy  String    @map("recorded_by") @db.Uuid
-  voidedAt    DateTime? @map("voided_at") @db.Timestamptz
-  voidReason  String?   @map("void_reason")
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  period        DateTime  @db.Date
+  amountCents   Int       @map("amount_cents")
+  paidOn        DateTime  @map("paid_on") @db.Date
+  recordedBy    String    @map("recorded_by") @db.Uuid
+  voidedAt      DateTime? @map("voided_at") @db.Timestamptz
+  voidReason    String?   @map("void_reason")
+  monthsCovered Int       @default(1) @map("months_covered") @db.SmallInt
+  /// How it was paid (cash, Bizum, transfer…). Recorded only: the app never moves money.
+  methodId      String?   @map("method_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
-  person Person @relation(fields: [gymId, personId], references: [gymId, id], map: "payment_person_same_gym")
+  person Person         @relation(fields: [gymId, personId], references: [gymId, id], map: "payment_person_same_gym")
+  method PaymentMethod? @relation(fields: [gymId, methodId], references: [gymId, id], map: "payment_method_same_gym")
+  report PaymentReport?
 
   @@index([gymId, period])
   @@index([personId])
   @@map("payment")
+}
+
+/// How a payment can be made, configured by the gym's admin. Deactivated, never deleted: old
+/// payments keep pointing at it.
+model PaymentMethod {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId     String   @map("gym_id") @db.Uuid
+  name      String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  gym      Gym             @relation(fields: [gymId], references: [id])
+  payments Payment[]
+  reports  PaymentReport[]
+
+  @@unique([gymId, id])
+  @@unique([gymId, name])
+  @@map("payment_method")
+}
+
+enum PaymentReportStatus {
+  pending
+  approved
+  rejected
+
+  @@map("payment_report_status")
+}
+
+/// A member (or guardian) saying "I paid", with a receipt. Becomes a Payment only when the desk
+/// approves it. The receipt lives in Postgres (bytea): files are a few hundred KB, and one store
+/// means the nightly encrypted backup and the restore test cover receipts with no second path.
+model PaymentReport {
+  id          String              @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId       String              @map("gym_id") @db.Uuid
+  personId    String              @map("person_id") @db.Uuid
+  methodId    String              @map("method_id") @db.Uuid
+  amountCents Int                 @map("amount_cents")
+  note        String?
+  fileName    String              @map("file_name")
+  fileType    String              @map("file_type")
+  file        Bytes
+  status      PaymentReportStatus @default(pending)
+  submittedBy String              @map("submitted_by") @db.Uuid
+  reviewedBy  String?             @map("reviewed_by") @db.Uuid
+  reviewedAt  DateTime?           @map("reviewed_at") @db.Timestamptz
+  reviewNote  String?             @map("review_note")
+  paymentId   String?             @unique @map("payment_id") @db.Uuid
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz
+
+  person  Person        @relation(fields: [gymId, personId], references: [gymId, id], map: "payment_report_person_same_gym")
+  method  PaymentMethod @relation(fields: [gymId, methodId], references: [gymId, id], map: "payment_report_method_same_gym")
+  payment Payment?      @relation(fields: [paymentId], references: [id])
+
+  @@index([gymId, status])
+  @@map("payment_report")
+}
+
+/// What "delete test data" removed, as jsonb, written in the same transaction as the delete: the
+/// copy-before-delete the admin action promises. No grants to bjj_app — only the purge function
+/// (SECURITY DEFINER) writes here.
+model DemoPurgeArchive {
+  id       String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId    String   @map("gym_id") @db.Uuid
+  purgedBy String   @map("purged_by") @db.Uuid
+  purgedAt DateTime @default(now()) @map("purged_at") @db.Timestamptz
+  payload  Json
+
+  @@map("demo_purge_archive")
 }

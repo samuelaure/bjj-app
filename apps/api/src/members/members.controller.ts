@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
 import {
   memberInputSchema,
@@ -16,19 +17,19 @@ import {
   type GuardianInput,
   type Member,
   type MemberInputParsed,
-  type PaymentStatus,
-  type Plan,
 } from '@bjj/shared';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthContext } from '../auth/auth.types.js';
 import { Auth, Roles } from '../auth/decorators.js';
 import { ApiError, notFound } from '../common/errors.js';
-import { fromDbDate, gymDay, monthStart, toDbDate } from '../common/gym-clock.js';
+import { fromDbDate, toDbDate } from '../common/gym-clock.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { DbService } from '../db/db.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { PaymentsModule, PaymentsService } from '../payments/payments.controller.js';
 
 const memberInclude = { plan: true, guardian: true } satisfies Prisma.PersonInclude;
+type Billing = { status: Member['paymentStatus']; nextDue: string | null };
 type PersonRow = Prisma.PersonGetPayload<{ include: typeof memberInclude }>;
 
 /**
@@ -41,39 +42,50 @@ export class MembersService {
   constructor(
     private readonly db: DbService,
     private readonly audit: AuditService,
+    private readonly payments: PaymentsService,
   ) {}
-
-  async plans(gymId: string): Promise<Plan[]> {
-    const rows = await this.db.tx.membershipPlan.findMany({
-      where: { gymId, active: true },
-      orderBy: { name: 'asc' },
-    });
-    return rows.map((p) => ({ id: p.id, name: p.name, monthlyFeeCents: p.monthlyFeeCents }));
-  }
 
   /**
    * The whole active roster in one call. Search and filtering happen on the device: a gym has
    * tens to a few hundred members, and filtering locally is instant on a phone and works with the
    * accent-insensitive matching people expect ("jose" finds "José") without a DB extension.
    */
-  async list(gymId: string): Promise<Member[]> {
+  async list(gymId: string, archived = false): Promise<Member[]> {
     const tx = this.db.tx;
     const rows = await tx.person.findMany({
-      where: { gymId, kind: { in: ['adult', 'kid'] }, archivedAt: null },
+      where: {
+        gymId,
+        kind: { in: ['adult', 'kid'] },
+        archivedAt: archived ? { not: null } : null,
+      },
       include: memberInclude,
       orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
     });
-    const paid = await this.paidThisMonth(
-      gymId,
-      rows.map((r) => r.id),
-    );
-    return rows.map((r) => toMember(r, statusOf(r, paid)));
+    const billing = await this.payments.billingFor(gymId, rows);
+    return rows.map((r) => toMember(r, billing.get(r.id)!));
   }
 
+  /** Archived members too: their page stays reachable to restore them or read their history. */
   async get(gymId: string, id: string): Promise<Member> {
-    const row = await this.findMember(gymId, id);
-    const paid = await this.paidThisMonth(gymId, [row.id]);
-    return toMember(row, statusOf(row, paid));
+    const row = await this.findMember(gymId, id, true);
+    const billing = await this.payments.billingFor(gymId, [row]);
+    return toMember(row, billing.get(row.id)!);
+  }
+
+  /** Leaving the gym: archived, never deleted — payments and attendance stay history. */
+  async setArchived(gymId: string, id: string, archived: boolean): Promise<Member> {
+    const row = await this.findMember(gymId, id, true);
+    if (archived === (row.archivedAt !== null)) return this.get(gymId, id);
+    await this.db.tx.person.update({
+      where: { id },
+      data: { archivedAt: archived ? new Date() : null },
+    });
+    await this.audit.record({
+      entity: 'person',
+      entityId: id,
+      action: archived ? 'archive' : 'restore',
+    });
+    return this.get(gymId, id);
   }
 
   async create(gymId: string, input: MemberInputParsed): Promise<Member> {
@@ -123,9 +135,14 @@ export class MembersService {
     return this.get(gymId, id);
   }
 
-  private async findMember(gymId: string, id: string): Promise<PersonRow> {
+  private async findMember(gymId: string, id: string, withArchived = false): Promise<PersonRow> {
     const row = await this.db.tx.person.findFirst({
-      where: { id, gymId, kind: { in: ['adult', 'kid'] }, archivedAt: null },
+      where: {
+        id,
+        gymId,
+        kind: { in: ['adult', 'kid'] },
+        ...(withArchived ? {} : { archivedAt: null }),
+      },
       include: memberInclude,
     });
     if (!row) throw notFound();
@@ -157,23 +174,6 @@ export class MembersService {
     });
     return row.id;
   }
-
-  /** Ids of members with a live payment for the gym's current month. */
-  private async paidThisMonth(gymId: string, personIds: string[]): Promise<Set<string>> {
-    if (personIds.length === 0) return new Set();
-    const tx = this.db.tx;
-    const gym = await tx.gym.findUniqueOrThrow({ where: { id: gymId } });
-    const payments = await tx.payment.findMany({
-      where: {
-        gymId,
-        personId: { in: personIds },
-        period: monthStart(gymDay(gym.timezone).month),
-        voidedAt: null,
-      },
-      select: { personId: true },
-    });
-    return new Set(payments.map((p) => p.personId));
-  }
 }
 
 function memberFields(input: MemberInputParsed) {
@@ -187,6 +187,7 @@ function memberFields(input: MemberInputParsed) {
     belt: input.belt,
     stripes: input.stripes,
     planId: input.planId,
+    billingDay: input.planId ? input.billingDay : null,
   };
 }
 
@@ -209,13 +210,7 @@ function snapshot(r: PersonRow) {
   };
 }
 
-/** A member without a plan has nothing to owe, so they are neither paid nor pending. */
-function statusOf(r: PersonRow, paid: Set<string>): PaymentStatus {
-  if (!r.planId) return 'no_plan';
-  return paid.has(r.id) ? 'paid' : 'pending';
-}
-
-function toMember(r: PersonRow, paymentStatus: PaymentStatus): Member {
+function toMember(r: PersonRow, billing: Billing): Member {
   return {
     id: r.id,
     kind: r.kind as Member['kind'],
@@ -230,6 +225,7 @@ function toMember(r: PersonRow, paymentStatus: PaymentStatus): Member {
     planId: r.planId,
     planName: r.plan?.name ?? null,
     joinedOn: fromDbDate(r.joinedOn),
+    billingDay: r.billingDay,
     guardian: r.guardian
       ? {
           id: r.guardian.id,
@@ -239,7 +235,11 @@ function toMember(r: PersonRow, paymentStatus: PaymentStatus): Member {
           email: r.guardian.email,
         }
       : null,
-    paymentStatus,
+    paymentStatus: billing.status,
+    nextDue: billing.nextDue,
+    archived: r.archivedAt !== null,
+    isDemo: r.isDemo,
+    hasPortal: (r.userId ?? r.guardian?.userId ?? null) !== null,
   };
 }
 
@@ -248,16 +248,22 @@ function toMember(r: PersonRow, paymentStatus: PaymentStatus): Member {
 export class MembersController {
   constructor(private readonly members: MembersService) {}
 
-  @Get('plans')
-  @Roles('admin', 'reception', 'instructor')
-  plans(@Auth() auth: AuthContext) {
-    return this.members.plans(auth.gymId!);
-  }
-
   @Get('members')
   @Roles('admin', 'reception', 'instructor')
-  list(@Auth() auth: AuthContext) {
-    return this.members.list(auth.gymId!);
+  list(@Auth() auth: AuthContext, @Query('archived') archived?: string) {
+    return this.members.list(auth.gymId!, archived === '1');
+  }
+
+  @Post('members/:id/archive')
+  @Roles('admin', 'reception')
+  archive(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.members.setArchived(auth.gymId!, id, true);
+  }
+
+  @Post('members/:id/restore')
+  @Roles('admin', 'reception')
+  restore(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.members.setArchived(auth.gymId!, id, false);
   }
 
   @Get('members/:id')
@@ -283,5 +289,10 @@ export class MembersController {
   }
 }
 
-@Module({ controllers: [MembersController], providers: [MembersService] })
+@Module({
+  imports: [PaymentsModule],
+  controllers: [MembersController],
+  providers: [MembersService],
+  exports: [MembersService],
+})
 export class MembersModule {}

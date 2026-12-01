@@ -14,6 +14,8 @@ import { MembersModule } from './members/members.controller.js';
 import { ClassesModule } from './classes/classes.controller.js';
 import { PaymentsModule } from './payments/payments.controller.js';
 import { DashboardModule } from './dashboard/dashboard.controller.js';
+import { PortalModule } from './portal/portal.controller.js';
+import { SettingsModule } from './settings/settings.controller.js';
 
 @Global()
 @Module({ providers: [AuditService], exports: [AuditService] })
@@ -38,6 +40,8 @@ class AuditModule {}
     ClassesModule,
     PaymentsModule,
     DashboardModule,
+    SettingsModule,
+    PortalModule,
   ],
   controllers: [HealthController],
   providers: [
