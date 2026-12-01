@@ -1,3 +1,6 @@
 export * from './roles.js';
 export * from './auth.js';
 export * from './platform.js';
+export * from './members.js';
+export * from './classes.js';
+export * from './payments.js';

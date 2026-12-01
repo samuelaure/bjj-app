@@ -1,5 +1,7 @@
 {
-  "app": { "name": "BJJ Academia" },
+  "app": {
+    "name": "BJJ Academia"
+  },
   "actions": {
     "logout": "Cerrar sesión",
     "save": "Guardar",
@@ -7,7 +9,13 @@
     "create": "Crear",
     "copy": "Copiar",
     "copied": "Copiado",
-    "back": "Volver"
+    "back": "Volver",
+    "edit": "Editar",
+    "add": "Añadir",
+    "confirm": "Confirmar",
+    "search": "Buscar",
+    "more": "Más",
+    "retry": "Reintentar"
   },
   "login": {
     "title": "Iniciar sesión",
@@ -28,10 +36,17 @@
   },
   "home": {
     "greeting": "Hola, {{name}}",
-    "comingSoon": "Aquí aparecerán alumnos, clases y asistencia en la próxima versión.",
+    "comingSoon": "Tu cuenta no tiene acceso a la gestión diaria de este gimnasio.",
     "switchGym": "Cambiar de gimnasio"
   },
-  "nav": { "home": "Inicio", "staff": "Equipo", "platform": "Plataforma" },
+  "nav": {
+    "home": "Inicio",
+    "staff": "Equipo",
+    "platform": "Plataforma",
+    "attendance": "Asistencia",
+    "members": "Miembros",
+    "payments": "Pagos"
+  },
   "roles": {
     "admin": "Administración",
     "reception": "Recepción",
@@ -82,6 +97,96 @@
       "cannot_demote_self": "No puedes quitarte a ti mismo la función de administración.",
       "password_link_not_allowed": "Esta persona también pertenece a otro gimnasio; debe restablecer su contraseña por su cuenta."
     },
-    "platform": { "slug_taken": "Ese identificador ya está en uso." }
+    "platform": {
+      "slug_taken": "Ese identificador ya está en uso."
+    },
+    "members": {
+      "invalid_plan": "Ese plan ya no existe. Elige otro."
+    },
+    "classes": {
+      "future_date": "No se puede pasar lista de un día futuro."
+    },
+    "payments": {
+      "already_paid": "Este miembro ya tiene registrado el pago de este mes.",
+      "already_voided": "Este pago ya estaba anulado."
+    }
+  },
+  "members": {
+    "title": "Miembros",
+    "new": "Nuevo miembro",
+    "editTitle": "Editar miembro",
+    "searchPlaceholder": "Buscar por nombre, teléfono o tutor",
+    "filterAll": "Todos",
+    "filterAdults": "Adultos",
+    "filterKids": "Niños",
+    "count_one": "{{count}} miembro",
+    "count_other": "{{count}} miembros",
+    "empty": "Todavía no hay miembros. Añade el primero con el botón +.",
+    "noResults": "Ningún miembro coincide con la búsqueda.",
+    "kind": "Tipo",
+    "kindAdult": "Adulto",
+    "kindKid": "Niño o niña",
+    "firstName": "Nombre",
+    "lastName": "Apellidos",
+    "phone": "Teléfono",
+    "email": "Correo electrónico",
+    "birthDate": "Fecha de nacimiento",
+    "belt": "Cinturón",
+    "stripes": "Grados",
+    "plan": "Plan",
+    "noPlan": "Sin plan",
+    "optional": "(opcional)",
+    "guardian": "Tutor o tutora",
+    "guardianHelp": "Persona de contacto responsable del menor.",
+    "guardianShort": "Tutor: {{name}}",
+    "saved": "Guardado."
+  },
+  "belts": {
+    "white": "Blanco",
+    "grey": "Gris",
+    "yellow": "Amarillo",
+    "orange": "Naranja",
+    "green": "Verde",
+    "blue": "Azul",
+    "purple": "Morado",
+    "brown": "Marrón",
+    "black": "Negro"
+  },
+  "beltLabel": "Cinturón {{belt}}, {{count}} grados",
+  "payStatus": {
+    "paid": "Al día",
+    "pending": "Pendiente",
+    "no_plan": "Sin plan"
+  },
+  "attendance": {
+    "title": "Asistencia",
+    "today": "Hoy",
+    "noClasses": "Hoy no hay clases en el horario.",
+    "present_one": "{{count}} presente",
+    "present_other": "{{count}} presentes",
+    "tapHelp": "Toca a cada persona para marcarla como presente. Vuelve a tocar para desmarcar.",
+    "searchPlaceholder": "Buscar alumno",
+    "noMembers": "No hay miembros para esta clase.",
+    "audience": {
+      "adults": "Adultos",
+      "kids": "Niños",
+      "all": "Todos"
+    }
+  },
+  "payments": {
+    "title": "Pagos",
+    "monthSummary": "{{paid}} al día · {{pending}} pendientes",
+    "filterPending": "Pendientes",
+    "filterPaid": "Al día",
+    "filterAll": "Todos",
+    "charge": "Cobrar {{amount}}",
+    "chargeTitle": "Registrar pago en efectivo",
+    "amount": "Importe (€)",
+    "paidOn": "Pagado el {{date}}",
+    "void": "Anular",
+    "voidReason": "Motivo de la anulación",
+    "voidConfirm": "Anular pago",
+    "noneInFilter": "Nadie en esta lista.",
+    "noPlanHint": "Sin plan asignado"
   }
 }
