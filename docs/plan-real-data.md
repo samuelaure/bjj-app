@@ -15,4 +15,4 @@ finished and green; the rest stays on `feat/real-data`.
 5. ✅ Member portal: account linked to a person (or a guardian to their kids); plan, next due date,
    history; report a payment with a receipt (image/PDF, stored in Postgres so backups cover it);
    desk approves or rejects.
-6. (P2) weekly timetable view, "I'll come" pre-notice, QR check-in, instructor view.
+6. ✅ (P2) weekly timetable, "I'll come" notice, QR check-in (rotating code, 3-min validity), instructor view with QR / notice badges.
