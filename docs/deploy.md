@@ -85,6 +85,10 @@ Optionally require a reviewer on the `production` environment.
    test (weekly, 1 day grace) — notifying by email and Telegram. Ping URLs →
    `BACKUP_HC_PING_URL` (per `ENV_FILE`) and `RESTORE_HC_PING_URL` (production environment secret).
 5. Environment variables on `production`: `BACKUP_R2_BUCKET`, `BACKUP_R2_ENDPOINT`.
+6. Switch them on, together: `COMPOSE_PROFILES=backup` in the production `ENV_FILE` (starts the
+   backup container; the deploy then refuses any missing `BACKUP_*` variable) and the repository
+   variable `BACKUPS_ENABLED=true` (runs the weekly restore test). Mandatory before the first real
+   member is entered — the demo runs without them on fictitious data only.
 
 ## 6. First deploy
 
