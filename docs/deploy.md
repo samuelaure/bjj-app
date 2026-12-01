@@ -73,18 +73,27 @@ Optionally require a reviewer on the `production` environment.
 
 ## 5. Backups ⚑
 
-1. R2 bucket `bjj-backups` with lifecycle rules: prefix `production/daily/` and
-   `staging/daily/` expire after 30 days; `*/monthly/` after 365 days.
-2. Two R2 API tokens scoped to that bucket: **read+write** for the server (`BACKUP_R2_*` in each
-   `ENV_FILE`) and **read-only** for the restore test (`BACKUP_R2_READ_ACCESS_KEY_ID` /
-   `_SECRET_ACCESS_KEY` on the `production` environment).
+Steps 1–2 and 5 were done on 2026-12-01 (decision 0005 has the reasons).
+
+1. R2 bucket `bjj-backups`, **jurisdiction EU**, Standard class. Lifecycle rules: `daily-30d`
+   (`production/daily/`, delete after 30 days) and `monthly-365d` (`production/monthly/`, 365
+   days). Bucket lock rule `production-28d` (`production/`, 28 days — never "Indefinite", the
+   form's default). Add the same pair for `staging/` when staging gets a host.
+2. Two account API tokens scoped to that bucket only: `bjj-backup-server-rw` (Object Read &
+   Write, client IP = the VPS, TTL forever) → `BACKUP_R2_ACCESS_KEY_ID` /
+   `BACKUP_R2_SECRET_ACCESS_KEY` in the `ENV_FILE`; `bjj-backup-restore-ro` (Object Read only, no
+   IP filter) → `BACKUP_R2_READ_ACCESS_KEY_ID` / `_SECRET_ACCESS_KEY` on the `production`
+   environment. Endpoint: the **`.eu.`** one,
+   `https://<account-id>.eu.r2.cloudflarestorage.com` (the dashboard shows the plain one, which
+   fails for EU buckets).
 3. `age-keygen -o bjj-backup.key` on your own machine. Public key (`age1…`) →
    `BACKUP_AGE_RECIPIENT` in the `ENV_FILE`s. Whole key file → secret `BACKUP_AGE_IDENTITY` on the
    `production` environment. Keep an offline copy: without it no backup can be read.
 4. healthchecks.io: three checks — staging backup, production backup (daily, 2 h grace), restore
    test (weekly, 1 day grace) — notifying by email and Telegram. Ping URLs →
    `BACKUP_HC_PING_URL` (per `ENV_FILE`) and `RESTORE_HC_PING_URL` (production environment secret).
-5. Environment variables on `production`: `BACKUP_R2_BUCKET`, `BACKUP_R2_ENDPOINT`.
+5. Environment variables on `production`: `BACKUP_R2_BUCKET`, `BACKUP_R2_ENDPOINT` (the `.eu.`
+   endpoint).
 6. Switch them on, together: `COMPOSE_PROFILES=backup` in the production `ENV_FILE` (starts the
    backup container; the deploy then refuses any missing `BACKUP_*` variable) and the repository
    variable `BACKUPS_ENABLED=true` (runs the weekly restore test). Mandatory before the first real
