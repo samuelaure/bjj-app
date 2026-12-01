@@ -80,7 +80,7 @@ jobs:
           # mandatory, so a backup container can never start half-configured.
           if grep -q '^COMPOSE_PROFILES=.*backup' deploy.env; then
             required="$required BACKUP_AGE_RECIPIENT BACKUP_R2_BUCKET BACKUP_R2_ENDPOINT"
-            required="$required BACKUP_R2_ACCESS_KEY_ID BACKUP_R2_SECRET_ACCESS_KEY BACKUP_HC_PING_URL"
+            required="$required BACKUP_R2_ACCESS_KEY_ID BACKUP_R2_SECRET_ACCESS_KEY"
           fi
           for key in $required; do
             grep -q "^$key=." deploy.env || { echo "ENV_FILE is missing $key" >&2; exit 1; }

@@ -11,9 +11,17 @@
 set -eu
 set -o pipefail
 
-: "${BJJ_ENV:?}" "${AGE_RECIPIENT:?}" "${R2_BUCKET:?}" "${HC_PING_URL:?}"
+: "${BJJ_ENV:?}" "${AGE_RECIPIENT:?}" "${R2_BUCKET:?}"
 
-ping() { curl -fsS -m 10 --retry 3 -o /dev/null "${HC_PING_URL}$1" || true; }
+# The healthchecks.io ping is optional since 2026-12-01: real members were loaded the same night
+# the URLs were still pending, and a backup that runs unmonitored beats no backup. Without it a
+# failure only reaches the container log — set BACKUP_HC_PING_URL as soon as it exists.
+HC_PING_URL="${HC_PING_URL:-}"
+[ -n "$HC_PING_URL" ] || echo "WARNING: HC_PING_URL is not set; this run is not monitored." >&2
+ping() {
+  [ -n "$HC_PING_URL" ] || return 0
+  curl -fsS -m 10 --retry 3 -o /dev/null "${HC_PING_URL}$1" || true
+}
 fail() {
   echo "BACKUP FAILED: $1" >&2
   exit 1

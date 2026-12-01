@@ -63,6 +63,10 @@ jobs:
       # A second healthchecks.io check, so a restore test that stops running is noticed too.
       - name: Report
         if: always()
+        env:
+          HC: ${{ secrets.RESTORE_HC_PING_URL }}
         run: |
+          # Optional until the URL exists; until then a failed run is only the GitHub e-mail.
+          [ -n "$HC" ] || { echo "RESTORE_HC_PING_URL not set: not reporting."; exit 0; }
           suffix=$([ "${{ job.status }}" = "success" ] && echo "" || echo "/fail")
-          curl -fsS -m 10 --retry 3 -o /dev/null "${{ secrets.RESTORE_HC_PING_URL }}$suffix" || true
+          curl -fsS -m 10 --retry 3 -o /dev/null "$HC$suffix" || true
