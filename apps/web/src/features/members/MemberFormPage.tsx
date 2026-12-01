@@ -1,0 +1,356 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useNavigate, useParams } from 'react-router';
+import {
+  beltsFor,
+  MAX_STRIPES,
+  type Belt,
+  type GuardianInput,
+  type Member,
+  type MemberInput,
+  type MemberKind,
+  type Plan,
+} from '@bjj/shared';
+import { BeltBadge } from '../../components/BeltBadge';
+import { ErrorMessage } from '../../components/ErrorMessage';
+import { api } from '../../lib/api';
+import { formatCents } from '../../lib/format';
+import { useSession } from '../auth/session';
+import { MEMBERS_KEY } from './MembersPage';
+
+type GuardianDraft = { firstName: string; lastName: string; phone: string; email: string };
+type Draft = {
+  kind: MemberKind;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email: string;
+  birthDate: string;
+  belt: Belt;
+  stripes: number;
+  planId: string;
+  guardian: GuardianDraft;
+};
+
+const emptyGuardian: GuardianDraft = { firstName: '', lastName: '', phone: '', email: '' };
+
+function draftFrom(m: Member | undefined): Draft {
+  if (!m) {
+    return {
+      kind: 'adult',
+      firstName: '',
+      lastName: '',
+      phone: '',
+      email: '',
+      birthDate: '',
+      belt: 'white',
+      stripes: 0,
+      planId: '',
+      guardian: emptyGuardian,
+    };
+  }
+  return {
+    kind: m.kind,
+    firstName: m.firstName,
+    lastName: m.lastName,
+    phone: m.phone ?? '',
+    email: m.email ?? '',
+    birthDate: m.birthDate ?? '',
+    belt: m.belt,
+    stripes: m.stripes,
+    planId: m.planId ?? '',
+    guardian: m.guardian
+      ? {
+          firstName: m.guardian.firstName,
+          lastName: m.guardian.lastName,
+          phone: m.guardian.phone ?? '',
+          email: m.guardian.email ?? '',
+        }
+      : emptyGuardian,
+  };
+}
+
+/** /members/new and /members/:id. Loads the member first so the form starts from saved data. */
+export function MemberFormPage() {
+  const { id } = useParams();
+  const member = useQuery({
+    queryKey: [...MEMBERS_KEY, id],
+    queryFn: () => api<Member>(`/members/${id}`),
+    enabled: Boolean(id),
+  });
+  const plans = useQuery({ queryKey: ['plans'], queryFn: () => api<Plan[]>('/plans') });
+
+  if (id && member.isPending) return null;
+  if (member.error || plans.error) return <ErrorMessage error={member.error ?? plans.error} />;
+  if (!plans.data) return null;
+  // key: a fresh form per member, so navigating between members never keeps stale input.
+  return <MemberForm key={id ?? 'new'} member={member.data} plans={plans.data} />;
+}
+
+function MemberForm({ member, plans }: { member: Member | undefined; plans: Plan[] }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const me = useSession();
+  const canEdit = me.gym?.roles.some((r) => r === 'admin' || r === 'reception') ?? false;
+  const [d, setD] = useState<Draft>(() => draftFrom(member));
+  const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
+    setD((cur) => ({ ...cur, [key]: value }));
+  const setG = (key: keyof GuardianDraft, value: string) =>
+    setD((cur) => ({ ...cur, guardian: { ...cur.guardian, [key]: value } }));
+
+  const save = useMutation({
+    mutationFn: (body: MemberInput) =>
+      member
+        ? api<Member>(`/members/${member.id}`, { method: 'PUT', body })
+        : api<Member>('/members', { method: 'POST', body }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: MEMBERS_KEY });
+      await qc.invalidateQueries({ queryKey: ['payments'] });
+      void navigate('/members');
+    },
+  });
+
+  // Switching adult ↔ kid changes the belt progression; keep the belt if it exists in both.
+  const changeKind = (kind: MemberKind) =>
+    setD((cur) => ({
+      ...cur,
+      kind,
+      belt: beltsFor(kind).includes(cur.belt) ? cur.belt : 'white',
+    }));
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const guardian: GuardianInput | null = d.kind === 'kid' ? d.guardian : null;
+    save.mutate({
+      kind: d.kind,
+      firstName: d.firstName,
+      lastName: d.lastName,
+      phone: d.phone,
+      email: d.email,
+      birthDate: d.birthDate,
+      belt: d.belt,
+      stripes: d.stripes,
+      planId: d.planId || null,
+      guardian,
+    });
+  };
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-5 pb-8">
+      <div className="flex items-center gap-2">
+        <button type="button" className="btn-secondary" onClick={() => void navigate('/members')}>
+          {t('actions.back')}
+        </button>
+        <h1 className="text-xl font-semibold">
+          {member ? t('members.editTitle') : t('members.new')}
+        </h1>
+      </div>
+
+      <fieldset disabled={!canEdit} className="flex flex-col gap-5">
+        <fieldset>
+          <legend className="label">{t('members.kind')}</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {(['adult', 'kid'] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={d.kind === k}
+                onClick={() => changeKind(k)}
+                className={`btn ${d.kind === k ? 'bg-slate-900 text-white' : 'border border-slate-300 bg-white'}`}
+              >
+                {k === 'adult' ? t('members.kindAdult') : t('members.kindKid')}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <Card>
+          <Field id="m-first" label={t('members.firstName')}>
+            <input
+              id="m-first"
+              className="field"
+              required
+              autoComplete="off"
+              value={d.firstName}
+              onChange={(e) => set('firstName', e.target.value)}
+            />
+          </Field>
+          <Field id="m-last" label={t('members.lastName')}>
+            <input
+              id="m-last"
+              className="field"
+              required
+              autoComplete="off"
+              value={d.lastName}
+              onChange={(e) => set('lastName', e.target.value)}
+            />
+          </Field>
+          <Field id="m-phone" label={t('members.phone')} optional>
+            <input
+              id="m-phone"
+              className="field"
+              type="tel"
+              inputMode="tel"
+              value={d.phone}
+              onChange={(e) => set('phone', e.target.value)}
+            />
+          </Field>
+          <Field id="m-email" label={t('members.email')} optional>
+            <input
+              id="m-email"
+              className="field"
+              type="email"
+              inputMode="email"
+              value={d.email}
+              onChange={(e) => set('email', e.target.value)}
+            />
+          </Field>
+          <Field id="m-birth" label={t('members.birthDate')} optional>
+            <input
+              id="m-birth"
+              className="field"
+              type="date"
+              value={d.birthDate}
+              onChange={(e) => set('birthDate', e.target.value)}
+            />
+          </Field>
+        </Card>
+
+        <Card>
+          <Field id="m-belt" label={t('members.belt')}>
+            <div className="flex items-center gap-3">
+              <select
+                id="m-belt"
+                className="field"
+                value={d.belt}
+                onChange={(e) => set('belt', e.target.value as Belt)}
+              >
+                {beltsFor(d.kind).map((b) => (
+                  <option key={b} value={b}>
+                    {t(`belts.${b}`)}
+                  </option>
+                ))}
+              </select>
+              <BeltBadge belt={d.belt} stripes={d.stripes} />
+            </div>
+          </Field>
+          <fieldset>
+            <legend className="label">{t('members.stripes')}</legend>
+            <div className="grid grid-cols-5 gap-2">
+              {Array.from({ length: MAX_STRIPES + 1 }, (_, n) => (
+                <button
+                  key={n}
+                  type="button"
+                  aria-pressed={d.stripes === n}
+                  onClick={() => set('stripes', n)}
+                  className={`btn px-0 ${d.stripes === n ? 'bg-slate-900 text-white' : 'border border-slate-300 bg-white'}`}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <Field id="m-plan" label={t('members.plan')}>
+            <select
+              id="m-plan"
+              className="field"
+              value={d.planId}
+              onChange={(e) => set('planId', e.target.value)}
+            >
+              <option value="">{t('members.noPlan')}</option>
+              {plans.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {`${p.name} · ${formatCents(p.monthlyFeeCents)}`}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </Card>
+
+        {d.kind === 'kid' && (
+          <Card>
+            <div>
+              <h2 className="font-medium">{t('members.guardian')}</h2>
+              <p className="text-sm text-slate-500">{t('members.guardianHelp')}</p>
+            </div>
+            <Field id="g-first" label={t('members.firstName')}>
+              <input
+                id="g-first"
+                className="field"
+                required
+                autoComplete="off"
+                value={d.guardian.firstName}
+                onChange={(e) => setG('firstName', e.target.value)}
+              />
+            </Field>
+            <Field id="g-last" label={t('members.lastName')}>
+              <input
+                id="g-last"
+                className="field"
+                required
+                autoComplete="off"
+                value={d.guardian.lastName}
+                onChange={(e) => setG('lastName', e.target.value)}
+              />
+            </Field>
+            <Field id="g-phone" label={t('members.phone')} optional>
+              <input
+                id="g-phone"
+                className="field"
+                type="tel"
+                inputMode="tel"
+                value={d.guardian.phone}
+                onChange={(e) => setG('phone', e.target.value)}
+              />
+            </Field>
+            <Field id="g-email" label={t('members.email')} optional>
+              <input
+                id="g-email"
+                className="field"
+                type="email"
+                inputMode="email"
+                value={d.guardian.email}
+                onChange={(e) => setG('email', e.target.value)}
+              />
+            </Field>
+          </Card>
+        )}
+      </fieldset>
+
+      <ErrorMessage error={save.error} />
+      {canEdit && (
+        <button
+          className="btn-primary sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] shadow-lg"
+          disabled={save.isPending}
+        >
+          {t('actions.save')}
+        </button>
+      )}
+    </form>
+  );
+}
+
+function Card({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4">
+      {children}
+    </div>
+  );
+}
+
+function Field(props: { id: string; label: string; optional?: boolean; children: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <div>
+      <label className="label" htmlFor={props.id}>
+        {props.label}
+        {props.optional && (
+          <span className="font-normal text-slate-400"> {t('members.optional')}</span>
+        )}
+      </label>
+      {props.children}
+    </div>
+  );
+}

@@ -3,8 +3,13 @@ import { ErrorMessage } from './components/ErrorMessage';
 import { LoginPage } from './features/auth/LoginPage';
 import { SetPasswordPage } from './features/auth/SetPasswordPage';
 import { useMe } from './features/auth/session';
+import { AttendancePage } from './features/attendance/AttendancePage';
+import { RosterPage } from './features/attendance/RosterPage';
 import { HomePage } from './features/home/HomePage';
-import { Layout } from './features/home/Layout';
+import { Layout, useAccess } from './features/home/Layout';
+import { MemberFormPage } from './features/members/MemberFormPage';
+import { MembersPage } from './features/members/MembersPage';
+import { PaymentsPage } from './features/payments/PaymentsPage';
 import { PlatformPage } from './features/platform/PlatformPage';
 import { StaffPage } from './features/staff/StaffPage';
 
@@ -26,6 +31,14 @@ function RequireSession() {
   return me.data ? <Outlet /> : <LoginPage />;
 }
 
+/**
+ * Staff land on today's classes, the screen used most at the gym. Anyone else (a platform admin
+ * with no gym role) gets the home page with the gym switcher.
+ */
+function Start() {
+  return useAccess().staff ? <AttendancePage /> : <HomePage />;
+}
+
 const router = createBrowserRouter([
   // Reachable with or without a session: a staff member opens their setup link while logged out.
   { path: '/set-password', element: <SetPasswordPage /> },
@@ -35,7 +48,12 @@ const router = createBrowserRouter([
       {
         element: <Layout />,
         children: [
-          { index: true, element: <HomePage /> },
+          { index: true, element: <Start /> },
+          { path: 'attendance/:scheduleId', element: <RosterPage /> },
+          { path: 'members', element: <MembersPage /> },
+          { path: 'members/new', element: <MemberFormPage /> },
+          { path: 'members/:id', element: <MemberFormPage /> },
+          { path: 'payments', element: <PaymentsPage /> },
           { path: 'staff', element: <StaffPage /> },
           { path: 'platform', element: <PlatformPage /> },
           { path: '*', element: <Navigate to="/" replace /> },
