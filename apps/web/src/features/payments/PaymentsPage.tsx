@@ -5,21 +5,38 @@ import type { MonthStatus, MonthStatusEntry, PaymentRow, RecordPayment } from '@
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { api } from '../../lib/api';
 import { formatCents, formatDate, formatMonth } from '../../lib/format';
+import { useSearchParams } from 'react-router';
 import { MEMBERS_KEY, STATUS_DOT } from '../members/MembersPage';
 
-const PAYMENTS_KEY = ['payments', 'current'] as const;
+const shiftMonth = (month: string, by: number) => {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  const d = new Date(Date.UTC(y, m - 1 + by, 1));
+  return d.toISOString().slice(0, 7);
+};
+
 type Filter = 'pending' | 'paid' | 'all';
 
-/** This month at the desk: who still owes, one tap to record the cash, one to undo a mistake. */
+/**
+ * Who still owes, one tap to record the cash, one to undo a mistake. Defaults to the current
+ * month; `?month=YYYY-MM` (arrows, or the owner summary's link) shows an earlier one so arrears
+ * can be collected too — the API accepts any month, only the future is hidden here.
+ */
 export function PaymentsPage() {
   const { t } = useTranslation();
   const qc = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const month = params.get('month');
   const status = useQuery({
-    queryKey: PAYMENTS_KEY,
-    queryFn: () => api<MonthStatus>('/payments'),
+    queryKey: ['payments', month ?? 'current'],
+    queryFn: () => api<MonthStatus>(month ? `/payments?month=${month}` : '/payments'),
   });
+
   const [filter, setFilter] = useState<Filter>('pending');
   const [open, setOpen] = useState<string | null>(null);
+  const goTo = (m: string) => {
+    setOpen(null);
+    setParams({ month: m }, { replace: true });
+  };
 
   const refresh = async () => {
     setOpen(null);
@@ -45,11 +62,31 @@ export function PaymentsPage() {
       <div className="sticky top-0 z-10 -mx-4 flex flex-col gap-2 bg-slate-50/95 px-4 pt-1 pb-2 backdrop-blur">
         <h1 className="text-2xl font-semibold">{t('payments.title')}</h1>
         {status.data && (
-          <p className="text-slate-500">
-            {formatMonth(status.data.month)}
-            {' · '}
-            {t('payments.monthSummary', { paid, pending })}
-          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="btn-secondary min-w-11 px-0"
+              aria-label={t('payments.previousMonth')}
+              onClick={() => goTo(shiftMonth(status.data.month, -1))}
+            >
+              {'‹'}
+            </button>
+            <p className="min-w-0 flex-1 text-center text-slate-500">
+              <span className="block font-medium text-slate-800">
+                {formatMonth(status.data.month)}
+              </span>
+              <span className="block text-sm">{t('payments.monthSummary', { paid, pending })}</span>
+            </p>
+            <button
+              type="button"
+              className="btn-secondary min-w-11 px-0"
+              aria-label={t('payments.nextMonth')}
+              disabled={status.data.isCurrent}
+              onClick={() => goTo(shiftMonth(status.data.month, 1))}
+            >
+              {'›'}
+            </button>
+          </div>
         )}
         <div className="flex gap-2">
           {filters.map(([value, label]) => (
@@ -99,15 +136,13 @@ export function PaymentsPage() {
                   {t('payments.void')}
                 </button>
               ) : (
-                status.data?.isCurrent && (
-                  <button
-                    type="button"
-                    className="btn-primary text-sm"
-                    onClick={() => setOpen(open === e.personId ? null : e.personId)}
-                  >
-                    {t('payments.charge', { amount: formatCents(e.monthlyFeeCents ?? 0) })}
-                  </button>
-                )
+                <button
+                  type="button"
+                  className="btn-primary text-sm"
+                  onClick={() => setOpen(open === e.personId ? null : e.personId)}
+                >
+                  {t('payments.charge', { amount: formatCents(e.monthlyFeeCents ?? 0) })}
+                </button>
               )}
             </div>
             {open === e.personId &&

@@ -13,6 +13,7 @@ import { StaffModule } from './staff/staff.controller.js';
 import { MembersModule } from './members/members.controller.js';
 import { ClassesModule } from './classes/classes.controller.js';
 import { PaymentsModule } from './payments/payments.controller.js';
+import { DashboardModule } from './dashboard/dashboard.controller.js';
 
 @Global()
 @Module({ providers: [AuditService], exports: [AuditService] })
@@ -36,6 +37,7 @@ class AuditModule {}
     MembersModule,
     ClassesModule,
     PaymentsModule,
+    DashboardModule,
   ],
   controllers: [HealthController],
   providers: [

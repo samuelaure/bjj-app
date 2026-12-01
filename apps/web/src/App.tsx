@@ -5,6 +5,7 @@ import { SetPasswordPage } from './features/auth/SetPasswordPage';
 import { useMe } from './features/auth/session';
 import { AttendancePage } from './features/attendance/AttendancePage';
 import { RosterPage } from './features/attendance/RosterPage';
+import { DashboardPage } from './features/dashboard/DashboardPage';
 import { HomePage } from './features/home/HomePage';
 import { Layout, useAccess } from './features/home/Layout';
 import { MemberFormPage } from './features/members/MemberFormPage';
@@ -54,6 +55,7 @@ const router = createBrowserRouter([
           { path: 'members/new', element: <MemberFormPage /> },
           { path: 'members/:id', element: <MemberFormPage /> },
           { path: 'payments', element: <PaymentsPage /> },
+          { path: 'summary', element: <DashboardPage /> },
           { path: 'staff', element: <StaffPage /> },
           { path: 'platform', element: <PlatformPage /> },
           { path: '*', element: <Navigate to="/" replace /> },

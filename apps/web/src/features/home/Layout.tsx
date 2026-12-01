@@ -37,6 +37,7 @@ export function Layout() {
     { to: '/', label: t('nav.attendance'), icon: <IconCheck />, show: access.staff },
     { to: '/members', label: t('nav.members'), icon: <IconPeople />, show: access.staff },
     { to: '/payments', label: t('nav.payments'), icon: <IconEuro />, show: access.desk },
+    { to: '/summary', label: t('nav.dashboard'), icon: <IconChart />, show: access.admin },
     { to: '/staff', label: t('nav.staff'), icon: <IconTeam />, show: access.admin },
     { to: '/platform', label: t('nav.platform'), icon: <IconBuilding />, show: access.platform },
   ];
@@ -110,6 +111,11 @@ const IconEuro = () => (
   <svg {...iconProps}>
     <circle cx="12" cy="12" r="9" />
     <path d="M15.5 8.5a4.5 4.5 0 1 0 0 7M7 11h6M7 13.5h6" />
+  </svg>
+);
+const IconChart = () => (
+  <svg {...iconProps}>
+    <path d="M4 20h16M7 16v-5M12 16V6M17 16v-8" />
   </svg>
 );
 const IconTeam = () => (
