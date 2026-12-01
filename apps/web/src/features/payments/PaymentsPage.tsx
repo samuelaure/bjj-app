@@ -1,101 +1,89 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { MonthStatus, MonthStatusEntry, PaymentRow, RecordPayment } from '@bjj/shared';
+import type {
+  DeskEntry,
+  DeskStatus,
+  PaymentMethod,
+  PaymentRow,
+  RecordPayment,
+  ReportRow,
+} from '@bjj/shared';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { api } from '../../lib/api';
 import { formatCents, formatDate, formatMonth } from '../../lib/format';
-import { useSearchParams } from 'react-router';
 import { MEMBERS_KEY, STATUS_DOT } from '../members/MembersPage';
 
-const shiftMonth = (month: string, by: number) => {
-  const [y, m] = month.split('-').map(Number) as [number, number];
-  const d = new Date(Date.UTC(y, m - 1 + by, 1));
-  return d.toISOString().slice(0, 7);
-};
+type Filter = 'overdue' | 'pending' | 'paid' | 'all';
 
-type Filter = 'pending' | 'paid' | 'all';
+export const useMethods = () =>
+  useQuery({
+    queryKey: ['payment-methods'],
+    queryFn: () => api<PaymentMethod[]>('/payment-methods'),
+  });
+
+/** Invalidates everything a payment changes: desk, members, member pages, summary. */
+export function useRefreshPayments() {
+  const qc = useQueryClient();
+  return async () => {
+    await qc.invalidateQueries({ queryKey: ['payments'] });
+    await qc.invalidateQueries({ queryKey: MEMBERS_KEY });
+    await qc.invalidateQueries({ queryKey: ['dashboard'] });
+    await qc.invalidateQueries({ queryKey: ['payment-reports'] });
+  };
+}
 
 /**
- * Who still owes, one tap to record the cash, one to undo a mistake. Defaults to the current
- * month; `?month=YYYY-MM` (arrows, or the owner summary's link) shows an earlier one so arrears
- * can be collected too — the API accepts any month, only the future is hidden here.
+ * The desk: receipts members sent first (they are waiting for an answer), then everyone ordered
+ * overdue → due this week → paid. One tap opens the charge form with the plan's price and the
+ * first method preselected.
  */
 export function PaymentsPage() {
   const { t } = useTranslation();
-  const qc = useQueryClient();
-  const [params, setParams] = useSearchParams();
-  const month = params.get('month');
-  const status = useQuery({
-    queryKey: ['payments', month ?? 'current'],
-    queryFn: () => api<MonthStatus>(month ? `/payments?month=${month}` : '/payments'),
+  const desk = useQuery({
+    queryKey: ['payments', 'desk'],
+    queryFn: () => api<DeskStatus>('/payments'),
   });
-
-  const [filter, setFilter] = useState<Filter>('pending');
+  const [filter, setFilter] = useState<Filter>('all');
   const [open, setOpen] = useState<string | null>(null);
-  const goTo = (m: string) => {
+  const refresh = useRefreshPayments();
+  const done = async () => {
     setOpen(null);
-    setParams({ month: m }, { replace: true });
+    await refresh();
   };
 
-  const refresh = async () => {
-    setOpen(null);
-    await qc.invalidateQueries({ queryKey: ['payments'] });
-    await qc.invalidateQueries({ queryKey: MEMBERS_KEY });
-  };
-
-  const entries = status.data?.entries ?? [];
-  const paid = entries.filter((e) => e.status === 'paid').length;
-  const pending = entries.filter((e) => e.status === 'pending').length;
-  const visible = entries.filter((e) =>
-    filter === 'all' ? true : filter === 'paid' ? e.status === 'paid' : e.status === 'pending',
-  );
-
+  const entries = desk.data?.entries ?? [];
+  const count = (s: Filter) => entries.filter((e) => e.status === s).length;
+  const visible = entries.filter((e) => (filter === 'all' ? true : e.status === filter));
   const filters: Array<[Filter, string]> = [
+    ['all', t('payments.filterAll')],
+    ['overdue', t('payments.filterOverdue')],
     ['pending', t('payments.filterPending')],
     ['paid', t('payments.filterPaid')],
-    ['all', t('payments.filterAll')],
   ];
 
   return (
     <section className="flex flex-col gap-3">
+      <ReportsToReview />
       <div className="sticky top-0 z-10 -mx-4 flex flex-col gap-2 bg-slate-50/95 px-4 pt-1 pb-2 backdrop-blur">
         <h1 className="text-2xl font-semibold">{t('payments.title')}</h1>
-        {status.data && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              className="btn-secondary min-w-11 px-0"
-              aria-label={t('payments.previousMonth')}
-              onClick={() => goTo(shiftMonth(status.data.month, -1))}
-            >
-              {'‹'}
-            </button>
-            <p className="min-w-0 flex-1 text-center text-slate-500">
-              <span className="block font-medium text-slate-800">
-                {formatMonth(status.data.month)}
-              </span>
-              <span className="block text-sm">{t('payments.monthSummary', { paid, pending })}</span>
-            </p>
-            <button
-              type="button"
-              className="btn-secondary min-w-11 px-0"
-              aria-label={t('payments.nextMonth')}
-              disabled={status.data.isCurrent}
-              onClick={() => goTo(shiftMonth(status.data.month, 1))}
-            >
-              {'›'}
-            </button>
-          </div>
+        {desk.data && (
+          <p className="text-sm text-slate-500">
+            {t('payments.summary', {
+              overdue: count('overdue'),
+              pending: count('pending'),
+              paid: count('paid'),
+            })}
+          </p>
         )}
-        <div className="flex gap-2">
+        <div className="flex gap-2 overflow-x-auto">
           {filters.map(([value, label]) => (
             <button
               key={value}
               type="button"
               aria-pressed={filter === value}
               onClick={() => setFilter(value)}
-              className={`min-h-9 rounded-full px-3 text-sm font-medium ${filter === value ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-300'}`}
+              className={`min-h-9 shrink-0 rounded-full px-3 text-sm font-medium ${filter === value ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-300'}`}
             >
               {label}
             </button>
@@ -103,8 +91,8 @@ export function PaymentsPage() {
         </div>
       </div>
 
-      <ErrorMessage error={status.error} />
-      {status.data && visible.length === 0 && (
+      <ErrorMessage error={desk.error} />
+      {desk.data && visible.length === 0 && (
         <p className="py-8 text-center text-slate-500">{t('payments.noneInFilter')}</p>
       )}
 
@@ -121,36 +109,36 @@ export function PaymentsPage() {
                 <span className="block truncate font-medium">
                   {e.firstName} {e.lastName}
                 </span>
-                <span className="block truncate text-sm text-slate-500">
-                  {e.payment
-                    ? t('payments.paidOn', { date: formatDate(e.payment.paidOn) })
-                    : (e.planName ?? t('payments.noPlanHint'))}
+                <span
+                  className={`block truncate text-sm ${e.status === 'overdue' ? 'text-red-700' : 'text-slate-500'}`}
+                >
+                  {e.nextDue
+                    ? t(e.status === 'overdue' ? 'payments.overdueSince' : 'payments.dueOn', {
+                        date: formatDate(e.nextDue),
+                      })
+                    : t('payments.noPlanHint')}
                 </span>
               </span>
-              {e.payment ? (
+              {e.feeCents !== null && (
                 <button
                   type="button"
-                  className="btn-secondary text-sm"
+                  className={e.status === 'paid' ? 'btn-secondary text-sm' : 'btn-primary text-sm'}
                   onClick={() => setOpen(open === e.personId ? null : e.personId)}
                 >
-                  {t('payments.void')}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="btn-primary text-sm"
-                  onClick={() => setOpen(open === e.personId ? null : e.personId)}
-                >
-                  {t('payments.charge', { amount: formatCents(e.monthlyFeeCents ?? 0) })}
+                  {t('payments.charge')}
                 </button>
               )}
             </div>
-            {open === e.personId &&
-              (e.payment ? (
-                <VoidForm payment={e.payment} onDone={refresh} />
-              ) : (
-                <ChargeForm entry={e} month={status.data!.month} onDone={refresh} />
-              ))}
+            {e.lastPayment && (
+              <p className="pl-5 text-xs text-slate-500">
+                {t('payments.lastPayment', {
+                  date: formatDate(e.lastPayment.paidOn),
+                  amount: formatCents(e.lastPayment.amountCents),
+                })}
+                {e.lastPayment.methodName && ` · ${e.lastPayment.methodName}`}
+              </p>
+            )}
+            {open === e.personId && <ChargeForm entry={e} onDone={done} />}
           </li>
         ))}
       </ul>
@@ -158,13 +146,12 @@ export function PaymentsPage() {
   );
 }
 
-function ChargeForm(props: {
-  entry: MonthStatusEntry;
-  month: string;
-  onDone: () => Promise<void>;
-}) {
+function ChargeForm(props: { entry: DeskEntry; onDone: () => Promise<void> }) {
   const { t } = useTranslation();
-  const [euros, setEuros] = useState(((props.entry.monthlyFeeCents ?? 0) / 100).toString());
+  const methods = useMethods();
+  const [euros, setEuros] = useState(((props.entry.feeCents ?? 0) / 100).toString());
+  const [methodId, setMethodId] = useState('');
+  const chosen = methodId || methods.data?.[0]?.id || '';
   const charge = useMutation({
     mutationFn: (body: RecordPayment) => api<PaymentRow>('/payments', { method: 'POST', body }),
     onSuccess: props.onDone,
@@ -173,13 +160,16 @@ function ChargeForm(props: {
     e.preventDefault();
     // Typed with a comma on Spanish keyboards ("55,50"); cents as an integer, never a float sum.
     const cents = Math.round(Number(euros.replace(',', '.')) * 100);
-    charge.mutate({ personId: props.entry.personId, month: props.month, amountCents: cents });
+    charge.mutate({ personId: props.entry.personId, methodId: chosen, amountCents: cents });
   };
+  const months = props.entry.periodMonths ?? 1;
+  const from = props.entry.nextDue ? formatMonth(props.entry.nextDue.slice(0, 7)) : '';
   return (
     <form onSubmit={submit} className="flex flex-col gap-2 rounded-lg bg-slate-50 p-3">
       <p className="text-sm font-medium">{t('payments.chargeTitle')}</p>
-      <div className="flex items-end gap-2">
-        <div className="flex-1">
+      <p className="text-sm text-slate-500">{t('payments.covers', { count: months, from })}</p>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
           <label className="label" htmlFor={`amt-${props.entry.personId}`}>
             {t('payments.amount')}
           </label>
@@ -193,16 +183,33 @@ function ChargeForm(props: {
             onChange={(e) => setEuros(e.target.value)}
           />
         </div>
-        <button className="btn-primary" disabled={charge.isPending}>
-          {t('actions.confirm')}
-        </button>
+        <div>
+          <label className="label" htmlFor={`met-${props.entry.personId}`}>
+            {t('payments.method')}
+          </label>
+          <select
+            id={`met-${props.entry.personId}`}
+            className="field"
+            value={chosen}
+            onChange={(e) => setMethodId(e.target.value)}
+          >
+            {methods.data?.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
-      <ErrorMessage error={charge.error} />
+      <button className="btn-primary" disabled={charge.isPending || !chosen}>
+        {t('actions.confirm')}
+      </button>
+      <ErrorMessage error={charge.error ?? methods.error} />
     </form>
   );
 }
 
-function VoidForm(props: { payment: PaymentRow; onDone: () => Promise<void> }) {
+export function VoidForm(props: { payment: PaymentRow; onDone: () => Promise<void> }) {
   const { t } = useTranslation();
   const [reason, setReason] = useState('');
   const voidIt = useMutation({
@@ -216,7 +223,7 @@ function VoidForm(props: { payment: PaymentRow; onDone: () => Promise<void> }) {
         e.preventDefault();
         voidIt.mutate();
       }}
-      className="flex flex-col gap-2 rounded-lg bg-red-50 p-3"
+      className="flex flex-col gap-2 rounded-lg bg-slate-50 p-3"
     >
       <label className="label" htmlFor={`void-${props.payment.id}`}>
         {t('payments.voidReason')}
@@ -228,10 +235,99 @@ function VoidForm(props: { payment: PaymentRow; onDone: () => Promise<void> }) {
         value={reason}
         onChange={(e) => setReason(e.target.value)}
       />
-      <button className="btn self-start bg-red-700 text-white" disabled={voidIt.isPending}>
+      <button className="btn-secondary" disabled={voidIt.isPending}>
         {t('payments.voidConfirm')}
       </button>
       <ErrorMessage error={voidIt.error} />
     </form>
+  );
+}
+
+/** Payment reports from the portal, oldest decision first. Hidden when there are none. */
+function ReportsToReview() {
+  const { t } = useTranslation();
+  const reports = useQuery({
+    queryKey: ['payment-reports'],
+    queryFn: () => api<ReportRow[]>('/payment-reports'),
+  });
+  const [rejecting, setRejecting] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const refresh = useRefreshPayments();
+  const decide = useMutation({
+    mutationFn: (v: { id: string; approve: boolean }) =>
+      v.approve
+        ? api<void>(`/payment-reports/${v.id}/approve`, { method: 'POST' })
+        : api<void>(`/payment-reports/${v.id}/reject`, { method: 'POST', body: { reason } }),
+    onSuccess: async () => {
+      setRejecting(null);
+      setReason('');
+      await refresh();
+    },
+  });
+  if (!reports.data?.length) return <ErrorMessage error={reports.error} />;
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3">
+      <h2 className="font-semibold">{t('payments.reports')}</h2>
+      <ul className="flex flex-col gap-3">
+        {reports.data.map((r) => (
+          <li key={r.id} className="flex flex-col gap-2 rounded-lg bg-white p-3">
+            <p className="font-medium">
+              {t('payments.reportFrom', {
+                name: r.personName,
+                amount: formatCents(r.amountCents),
+                method: r.methodName,
+              })}
+            </p>
+            {r.note && <p className="text-sm text-slate-600">{r.note}</p>}
+            <a
+              href={`/api/payment-reports/${r.id}/file`}
+              target="_blank"
+              rel="noreferrer"
+              className="text-sm font-medium underline"
+            >
+              {t('payments.viewReceipt')}
+            </a>
+            {rejecting === r.id ? (
+              <form
+                className="flex flex-col gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  decide.mutate({ id: r.id, approve: false });
+                }}
+              >
+                <label className="label" htmlFor={`rej-${r.id}`}>
+                  {t('payments.rejectReason')}
+                </label>
+                <input
+                  id={`rej-${r.id}`}
+                  className="field"
+                  required
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                />
+                <button className="btn-secondary" disabled={decide.isPending}>
+                  {t('payments.reject')}
+                </button>
+              </form>
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={decide.isPending}
+                  onClick={() => decide.mutate({ id: r.id, approve: true })}
+                >
+                  {t('payments.approve')}
+                </button>
+                <button type="button" className="btn-secondary" onClick={() => setRejecting(r.id)}>
+                  {t('payments.reject')}
+                </button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      <ErrorMessage error={decide.error} />
+    </div>
   );
 }

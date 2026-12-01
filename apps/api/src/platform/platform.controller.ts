@@ -45,6 +45,10 @@ export class PlatformService {
       SELECT app_ensure_account(${input.admin.email}, ${input.admin.displayName}) AS id`;
     const adminId = row!.id;
     await tx.gymRoleAssignment.create({ data: { gymId: gym.id, userId: adminId, role: 'admin' } });
+    // The same three methods the 2026-12-01 migration gave existing gyms; the admin edits them.
+    await tx.paymentMethod.createMany({
+      data: ['Efectivo', 'Bizum', 'Transferencia'].map((name) => ({ gymId: gym.id, name })),
+    });
 
     await this.audit.record({ entity: 'gym', entityId: gym.id, action: 'create', after: gym });
     await this.audit.record({

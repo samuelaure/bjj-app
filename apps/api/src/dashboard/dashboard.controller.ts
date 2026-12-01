@@ -4,14 +4,10 @@ import type { AuthContext } from '../auth/auth.types.js';
 import { Auth, Roles } from '../auth/decorators.js';
 import { fromDbDate, gymDay, monthStart, toDbDate, weekdayOf } from '../common/gym-clock.js';
 import { DbService } from '../db/db.service.js';
+import { PaymentsModule, PaymentsService } from '../payments/payments.controller.js';
 
 const addDays = (iso: string, n: number) =>
   new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-
-const previousMonth = (month: string) => {
-  const [y, m] = month.split('-').map(Number) as [number, number];
-  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
-};
 
 const INACTIVE_DAYS = 14;
 
@@ -21,26 +17,25 @@ const INACTIVE_DAYS = 14;
  */
 @Injectable()
 export class DashboardService {
-  constructor(private readonly db: DbService) {}
+  constructor(
+    private readonly db: DbService,
+    private readonly payments: PaymentsService,
+  ) {}
 
   async summary(gymId: string): Promise<DashboardSummary> {
     const tx = this.db.tx;
     const gym = await tx.gym.findUniqueOrThrow({ where: { id: gymId } });
     const today = gymDay(gym.timezone);
-    const prev = previousMonth(today.month);
     const from30 = addDays(today.date, -29);
 
-    const [people, payments, schedules, recent, lastSeen] = await Promise.all([
+    const [people, collected, schedules, recent, lastSeen, reportsPending] = await Promise.all([
       tx.person.findMany({
         where: { gymId, kind: { in: ['adult', 'kid'] }, archivedAt: null },
         include: { plan: true },
       }),
       tx.payment.findMany({
-        where: {
-          gymId,
-          voidedAt: null,
-          period: { in: [monthStart(today.month), monthStart(prev)] },
-        },
+        where: { gymId, voidedAt: null, paidOn: { gte: monthStart(today.month) } },
+        select: { amountCents: true },
       }),
       tx.classSchedule.findMany({ where: { gymId, active: true } }),
       tx.attendance.findMany({
@@ -52,25 +47,15 @@ export class DashboardService {
         where: { gymId, present: true },
         _max: { classDate: true },
       }),
+      tx.paymentReport.count({ where: { gymId, status: 'pending' } }),
     ]);
 
-    const paidIn = (month: string) =>
-      new Map(
-        payments
-          .filter((p) => fromDbDate(p.period).startsWith(month))
-          .map((p) => [p.personId, p.amountCents]),
-      );
-    const paidNow = paidIn(today.month);
-    const paidPrev = paidIn(prev);
-
+    const billing = await this.payments.billingFor(gymId, people);
     const withPlan = people.filter((p) => p.plan);
-    const owingNow = withPlan.filter((p) => !paidNow.has(p.id));
-    // Someone who joined this month could not owe last month's fee.
-    const owingPrev = withPlan.filter(
-      (p) => fromDbDate(p.joinedOn) < `${today.month}-01` && !paidPrev.has(p.id),
-    );
-    const fee = (list: typeof people) =>
-      list.reduce((s, p) => s + (p.plan?.monthlyFeeCents ?? 0), 0);
+    const inStatus = (s: string) => withPlan.filter((p) => billing.get(p.id)!.status === s);
+    const fee = (list: typeof people) => list.reduce((s, p) => s + (p.plan?.feeCents ?? 0), 0);
+    const pending = inStatus('pending');
+    const overdue = inStatus('overdue');
 
     const weeks = [3, 2, 1, 0].map((w) => {
       const start = addDays(today.date, -7 * w - 6);
@@ -129,13 +114,14 @@ export class DashboardService {
       },
       fees: {
         month: today.month,
-        expectedCents: fee(withPlan),
-        collectedCents: [...paidNow.values()].reduce((s, c) => s + c, 0),
-        paid: paidNow.size,
-        pending: owingNow.length,
-        pendingCents: fee(owingNow),
+        collectedCents: collected.reduce((s, c) => s + c.amountCents, 0),
+        paid: inStatus('paid').length,
+        pending: pending.length,
+        pendingCents: fee(pending),
+        overdue: overdue.length,
+        overdueCents: fee(overdue),
       },
-      previousMonth: { month: prev, pending: owingPrev.length, pendingCents: fee(owingPrev) },
+      reportsPending,
       attendance: { last30Days: recent.length, weeks, classes },
       inactive,
     };
@@ -153,5 +139,9 @@ export class DashboardController {
   }
 }
 
-@Module({ controllers: [DashboardController], providers: [DashboardService] })
+@Module({
+  imports: [PaymentsModule],
+  controllers: [DashboardController],
+  providers: [DashboardService],
+})
 export class DashboardModule {}

@@ -15,6 +15,7 @@ export function useAccess() {
     staff,
     desk: roles.some((r) => r === 'admin' || r === 'reception'),
     admin: roles.includes('admin'),
+    member: roles.includes('member'),
     platform: me.user.isPlatformAdmin,
   };
 }
@@ -38,7 +39,7 @@ export function Layout() {
     { to: '/members', label: t('nav.members'), icon: <IconPeople />, show: access.staff },
     { to: '/payments', label: t('nav.payments'), icon: <IconEuro />, show: access.desk },
     { to: '/summary', label: t('nav.dashboard'), icon: <IconChart />, show: access.admin },
-    { to: '/staff', label: t('nav.staff'), icon: <IconTeam />, show: access.admin },
+    { to: '/settings', label: t('nav.settings'), icon: <IconTeam />, show: access.admin },
     { to: '/platform', label: t('nav.platform'), icon: <IconBuilding />, show: access.platform },
   ];
   const visibleTabs = tabs.filter((tab) => tab.show);

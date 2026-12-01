@@ -1,0 +1,256 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Injectable,
+  Module,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
+import {
+  paymentMethodInputSchema,
+  planInputSchema,
+  portalAccessSchema,
+  type PasswordLinkResponse,
+  type PaymentMethod,
+  type Plan,
+} from '@bjj/shared';
+import { z } from 'zod';
+import { AuditService } from '../audit/audit.service.js';
+import { AuthModule } from '../auth/auth.module.js';
+import { AuthService } from '../auth/auth.service.js';
+import type { AuthContext } from '../auth/auth.types.js';
+import { Auth, Roles } from '../auth/decorators.js';
+import { conflict, notFound } from '../common/errors.js';
+import { ZodPipe } from '../common/zod.pipe.js';
+import { DbService } from '../db/db.service.js';
+import { Prisma, type MembershipPlan } from '../generated/prisma/client.js';
+
+type PlanBody = z.output<typeof planInputSchema>;
+type MethodBody = z.output<typeof paymentMethodInputSchema>;
+
+const toPlan = (p: MembershipPlan): Plan => ({
+  id: p.id,
+  name: p.name,
+  feeCents: p.feeCents,
+  periodMonths: p.periodMonths,
+  active: p.active,
+});
+
+/** A duplicate name (unique per gym) is a user error, not a 500. */
+async function uniqueName<T>(code: string, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+      throw conflict(code);
+    }
+    throw e;
+  }
+}
+
+/**
+ * The owner's configuration: plans, payment methods, portal logins and clearing the demo data.
+ * Plans and methods are never deleted, only deactivated: members and payments keep pointing at
+ * them.
+ */
+@Injectable()
+export class SettingsService {
+  constructor(
+    private readonly db: DbService,
+    private readonly audit: AuditService,
+    private readonly auth: AuthService,
+  ) {}
+
+  async plans(gymId: string, all: boolean): Promise<Plan[]> {
+    const rows = await this.db.tx.membershipPlan.findMany({
+      where: { gymId, ...(all ? {} : { active: true }) },
+      orderBy: [{ active: 'desc' }, { name: 'asc' }],
+    });
+    return rows.map(toPlan);
+  }
+
+  async savePlan(gymId: string, id: string | null, body: PlanBody): Promise<Plan> {
+    const tx = this.db.tx;
+    const before = id ? await tx.membershipPlan.findFirst({ where: { id, gymId } }) : null;
+    if (id && !before) throw notFound();
+    const data = {
+      name: body.name,
+      feeCents: body.feeCents,
+      periodMonths: body.periodMonths,
+      active: body.active,
+    };
+    const row = await uniqueName('settings.duplicate_name', () =>
+      id
+        ? tx.membershipPlan.update({ where: { id }, data })
+        : tx.membershipPlan.create({ data: { gymId, ...data } }),
+    );
+    await this.audit.record({
+      entity: 'membership_plan',
+      entityId: row.id,
+      action: id ? 'update' : 'create',
+      before: before ? toPlan(before) : undefined,
+      after: toPlan(row),
+    });
+    return toPlan(row);
+  }
+
+  async methods(gymId: string, all: boolean): Promise<PaymentMethod[]> {
+    const rows = await this.db.tx.paymentMethod.findMany({
+      where: { gymId, ...(all ? {} : { active: true }) },
+      orderBy: [{ active: 'desc' }, { createdAt: 'asc' }],
+    });
+    return rows.map((m) => ({ id: m.id, name: m.name, active: m.active }));
+  }
+
+  async saveMethod(gymId: string, id: string | null, body: MethodBody): Promise<PaymentMethod> {
+    const tx = this.db.tx;
+    if (id && !(await tx.paymentMethod.findFirst({ where: { id, gymId } }))) throw notFound();
+    const row = await uniqueName('settings.duplicate_name', () =>
+      id
+        ? tx.paymentMethod.update({ where: { id }, data: body })
+        : tx.paymentMethod.create({ data: { gymId, ...body } }),
+    );
+    await this.audit.record({
+      entity: 'payment_method',
+      entityId: row.id,
+      action: id ? 'update' : 'create',
+      after: body,
+    });
+    return { id: row.id, name: row.name, active: row.active };
+  }
+
+  /**
+   * Gives a member a portal login: the member themself, or for a kid their guardian (who then
+   * sees all their kids). Returns the one-time link to set the password; the desk hands it over
+   * (the app sends no e-mail yet).
+   */
+  async portalAccess(
+    gymId: string,
+    personId: string,
+    email: string,
+  ): Promise<PasswordLinkResponse> {
+    const tx = this.db.tx;
+    const member = await tx.person.findFirst({
+      where: { id: personId, gymId, kind: { in: ['adult', 'kid'] } },
+      include: { guardian: true },
+    });
+    if (!member) throw notFound();
+    const holder = member.kind === 'kid' ? member.guardian! : member;
+    const name = `${holder.firstName} ${holder.lastName}`;
+    const [row] = await tx.$queryRaw<
+      { id: string }[]
+    >`SELECT app_ensure_account(${email}, ${name}) AS id`;
+    const userId = row!.id;
+    if (holder.userId && holder.userId !== userId) throw conflict('portal.already_linked');
+    await tx.gymRoleAssignment.createMany({
+      data: [{ gymId, userId, role: 'member', isDemo: member.isDemo }],
+      skipDuplicates: true,
+    });
+    await uniqueName('portal.account_in_use', () =>
+      tx.person.update({ where: { id: holder.id }, data: { userId } }),
+    );
+    await this.audit.record({
+      entity: 'person',
+      entityId: holder.id,
+      action: 'portal_access',
+      after: { userId },
+    });
+    const user = await tx.userAccount.findUniqueOrThrow({ where: { id: userId } });
+    // An account that already has a password (e.g. a member who is also staff) just logs in.
+    return { url: user.passwordHash ? null : await this.auth.issuePasswordLink(tx, userId) };
+  }
+
+  /** "Delete test data": archive copy + delete of is_demo rows, in app_purge_demo_data. */
+  async purgeDemo(actorId: string) {
+    const [row] = await this.db.tx.$queryRaw<
+      { counts: Record<string, number> }[]
+    >`SELECT app_purge_demo_data(${actorId}::uuid) AS counts`;
+    await this.audit.record({
+      entity: 'gym',
+      entityId: 'demo_data',
+      action: 'purge',
+      after: row!.counts,
+    });
+    return row!.counts;
+  }
+}
+
+@Controller()
+export class SettingsController {
+  constructor(private readonly settings: SettingsService) {}
+
+  // Read by the desk (charge, member form) and by members (the portal's report form).
+  @Get('plans')
+  @Roles('admin', 'reception', 'instructor')
+  plans(@Auth() auth: AuthContext, @Query('all') all?: string) {
+    return this.settings.plans(auth.gymId!, all === '1');
+  }
+
+  @Post('plans')
+  @Roles('admin')
+  createPlan(@Auth() auth: AuthContext, @Body(new ZodPipe(planInputSchema)) body: PlanBody) {
+    return this.settings.savePlan(auth.gymId!, null, body);
+  }
+
+  @Put('plans/:id')
+  @Roles('admin')
+  updatePlan(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(planInputSchema)) body: PlanBody,
+  ) {
+    return this.settings.savePlan(auth.gymId!, id, body);
+  }
+
+  @Get('payment-methods')
+  @Roles('admin', 'reception', 'member')
+  methods(@Auth() auth: AuthContext, @Query('all') all?: string) {
+    return this.settings.methods(auth.gymId!, all === '1');
+  }
+
+  @Post('payment-methods')
+  @Roles('admin')
+  createMethod(
+    @Auth() auth: AuthContext,
+    @Body(new ZodPipe(paymentMethodInputSchema)) body: MethodBody,
+  ) {
+    return this.settings.saveMethod(auth.gymId!, null, body);
+  }
+
+  @Put('payment-methods/:id')
+  @Roles('admin')
+  updateMethod(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(paymentMethodInputSchema)) body: MethodBody,
+  ) {
+    return this.settings.saveMethod(auth.gymId!, id, body);
+  }
+
+  @Post('members/:id/portal-access')
+  @Roles('admin', 'reception')
+  portalAccess(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(portalAccessSchema)) body: { email: string },
+  ) {
+    return this.settings.portalAccess(auth.gymId!, id, body.email);
+  }
+
+  @Post('demo-data/purge')
+  @Roles('admin')
+  purge(@Auth() auth: AuthContext) {
+    return this.settings.purgeDemo(auth.userId);
+  }
+}
+
+@Module({
+  imports: [AuthModule],
+  controllers: [SettingsController],
+  providers: [SettingsService],
+})
+export class SettingsModule {}

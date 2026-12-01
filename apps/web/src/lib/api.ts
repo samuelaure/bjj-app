@@ -19,8 +19,17 @@ export async function api<T>(
     res = await fetch(`/api${path}`, {
       method: init.method ?? 'GET',
       credentials: 'same-origin',
-      headers: init.body === undefined ? {} : { 'content-type': 'application/json' },
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      // FormData (receipt upload) sets its own multipart boundary header.
+      headers:
+        init.body === undefined || init.body instanceof FormData
+          ? {}
+          : { 'content-type': 'application/json' },
+      body:
+        init.body === undefined
+          ? undefined
+          : init.body instanceof FormData
+            ? init.body
+            : JSON.stringify(init.body),
     });
   } catch {
     throw new ApiRequestError(0, 'network');

@@ -113,7 +113,7 @@ if (command === 'seed-demo') {
         >`SELECT app_ensure_account(${u.email}, ${u.name}) AS id`;
         const userId = row!.id;
         await tx.gymRoleAssignment.createMany({
-          data: u.roles.map((role) => ({ gymId, userId, role })),
+          data: u.roles.map((role) => ({ gymId, userId, role, isDemo: true })),
           skipDuplicates: true,
         });
         await tx.auditLog.create({

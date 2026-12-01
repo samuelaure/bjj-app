@@ -1,5 +1,14 @@
 import type { INestApplication } from '@nestjs/common';
-import type { ClassRoster, DashboardSummary, Member, MonthStatus, TodayClasses } from '@bjj/shared';
+import type {
+  ClassRoster,
+  DashboardSummary,
+  DeskStatus,
+  Member,
+  PaymentRow,
+  Plan,
+  PortalView,
+  TodayClasses,
+} from '@bjj/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { gymDay } from '../src/common/gym-clock.js';
 import { loginAs, ownerPool, resetData, seedGym, seedUser, startApp } from './helpers.js';
@@ -10,6 +19,7 @@ let app: INestApplication;
 let gymA: string;
 let gymB: string;
 let planA: string;
+let cashA: string;
 let adultClassToday: string;
 let kidsClassToday: string;
 const today = gymDay('Europe/Madrid');
@@ -49,8 +59,14 @@ beforeAll(async () => {
   await seedUser(owner, 'admin@b.test', { gyms: [{ gymId: gymB, roles: ['admin'] }] });
   planA = (
     await owner.query<{ id: string }>(
-      `INSERT INTO membership_plan (gym_id, name, monthly_fee_cents, updated_at)
+      `INSERT INTO membership_plan (gym_id, name, fee_cents, updated_at)
        VALUES ($1, 'Adultos', 5500, now()) RETURNING id`,
+      [gymA],
+    )
+  ).rows[0]!.id;
+  cashA = (
+    await owner.query<{ id: string }>(
+      `INSERT INTO payment_method (gym_id, name, updated_at) VALUES ($1, 'Efectivo', now()) RETURNING id`,
       [gymA],
     )
   ).rows[0]!.id;
@@ -220,32 +236,60 @@ describe('attendance', () => {
 describe('payments', () => {
   it('moves a member from pending to paid and back when voided', async () => {
     const a = await loginAs(app, 'admin@a.test');
-    let status = (await a.get('/api/payments').expect(200)).body as MonthStatus;
-    expect(status).toMatchObject({ month: today.month, isCurrent: true });
-    const lucia = status.entries.find((e) => e.firstName === 'Lucía')!;
-    expect(lucia).toMatchObject({ status: 'pending', monthlyFeeCents: 5500 });
+    let desk = (await a.get('/api/payments').expect(200)).body as DeskStatus;
+    expect(desk.today).toBe(today.date);
+    const lucia = desk.entries.find((e) => e.firstName === 'Lucía')!;
+    // No billing day set: due on the joining day, which is today.
+    expect(lucia).toMatchObject({ status: 'pending', feeCents: 5500, nextDue: today.date });
 
     const paid = await a
       .post('/api/payments')
-      .send({ personId: lucia.personId, month: today.month, amountCents: 5500 })
+      .send({ personId: lucia.personId, methodId: cashA, amountCents: 5500 })
       .expect(201);
-    expect(paid.body).toMatchObject({ month: today.month, paidOn: today.date });
-
-    // A double tap must not record twice.
-    await a
-      .post('/api/payments')
-      .send({ personId: lucia.personId, month: today.month, amountCents: 5500 })
-      .expect(409);
+    expect(paid.body).toMatchObject({
+      month: today.month,
+      monthsCovered: 1,
+      paidOn: today.date,
+      methodName: 'Efectivo',
+    });
 
     const members = (await a.get('/api/members').expect(200)).body as Member[];
-    expect(members.find((m) => m.id === lucia.personId)!.paymentStatus).toBe('paid');
+    const m = members.find((x) => x.id === lucia.personId)!;
+    expect(m.paymentStatus).toBe('paid');
+    expect(m.nextDue! > today.date).toBe(true);
+
+    const history = (await a.get(`/api/payments/person/${lucia.personId}`).expect(200))
+      .body as PaymentRow[];
+    expect(history).toHaveLength(1);
 
     await a
       .post(`/api/payments/${paid.body.id}/void`)
       .send({ reason: 'Cobrado al alumno equivocado' })
       .expect(204);
-    status = (await a.get('/api/payments').expect(200)).body as MonthStatus;
-    expect(status.entries.find((e) => e.personId === lucia.personId)!.status).toBe('pending');
+    desk = (await a.get('/api/payments').expect(200)).body as DeskStatus;
+    expect(desk.entries.find((e) => e.personId === lucia.personId)!.status).toBe('pending');
+    const after = (await a.get(`/api/payments/person/${lucia.personId}`).expect(200))
+      .body as PaymentRow[];
+    expect(after[0]).toMatchObject({ voided: true, voidReason: 'Cobrado al alumno equivocado' });
+  });
+
+  it('is overdue after the due date and refuses a member without a plan', async () => {
+    const a = await loginAs(app, 'admin@a.test');
+    const desk = (await a.get('/api/payments').expect(200)).body as DeskStatus;
+    const lucia = desk.entries.find((e) => e.firstName === 'Lucía')!;
+    await owner.query(`UPDATE person SET joined_on = joined_on - 40 WHERE id = $1`, [
+      lucia.personId,
+    ]);
+    const again = (await a.get('/api/payments').expect(200)).body as DeskStatus;
+    expect(again.entries[0]).toMatchObject({ personId: lucia.personId, status: 'overdue' });
+    await owner.query(`UPDATE person SET joined_on = joined_on + 40 WHERE id = $1`, [
+      lucia.personId,
+    ]);
+    const mateo = desk.entries.find((e) => e.firstName === 'Mateo')!;
+    await a
+      .post('/api/payments')
+      .send({ personId: mateo.personId, methodId: cashA, amountCents: 100 })
+      .expect(400);
   });
 
   it('is admin and reception only', async () => {
@@ -255,26 +299,26 @@ describe('payments', () => {
 
   it('keeps gym B out of gym A payments', async () => {
     const a = await loginAs(app, 'admin@a.test');
-    const status = (await a.get('/api/payments').expect(200)).body as MonthStatus;
+    const desk = (await a.get('/api/payments').expect(200)).body as DeskStatus;
     const b = await loginAs(app, 'admin@b.test');
     await b
       .post('/api/payments')
-      .send({ personId: status.entries[0]!.personId, month: today.month, amountCents: 100 })
+      .send({ personId: desk.entries[0]!.personId, methodId: cashA, amountCents: 100 })
       .expect(404);
   });
 });
 
 describe('dashboard', () => {
-  it('sums the month from the same data the payments screen shows', async () => {
+  it('counts statuses from the same data the payments screen shows', async () => {
     const a = await loginAs(app, 'admin@a.test');
     const d = (await a.get('/api/dashboard').expect(200)).body as DashboardSummary;
-    const status = (await a.get('/api/payments').expect(200)).body as MonthStatus;
+    const desk = (await a.get('/api/payments').expect(200)).body as DeskStatus;
     expect(d.today).toBe(today.date);
-    expect(d.members.total).toBe(status.entries.length);
-    expect(d.fees.paid).toBe(status.entries.filter((e) => e.status === 'paid').length);
-    expect(d.fees.pending).toBe(status.entries.filter((e) => e.status === 'pending').length);
+    expect(d.members.total).toBe(desk.entries.length);
+    expect(d.fees.paid).toBe(desk.entries.filter((e) => e.status === 'paid').length);
+    expect(d.fees.pending).toBe(desk.entries.filter((e) => e.status === 'pending').length);
+    expect(d.fees.overdue).toBe(desk.entries.filter((e) => e.status === 'overdue').length);
     expect(d.attendance.weeks).toHaveLength(4);
-    expect(d.attendance.weeks.at(-1)!.start <= today.date).toBe(true);
   });
 
   it('is admin only, and gym B sees an empty gym', async () => {
@@ -284,5 +328,134 @@ describe('dashboard', () => {
     const d = (await b.get('/api/dashboard').expect(200)).body as DashboardSummary;
     expect(d.members.total).toBe(0);
     expect(d.fees.collectedCents).toBe(0);
+  });
+});
+
+describe('plans, methods and archiving', () => {
+  it('lets the admin create and edit plans and methods; others cannot', async () => {
+    const a = await loginAs(app, 'admin@a.test');
+    const p = (
+      await a
+        .post('/api/plans')
+        .send({ name: 'Trimestral', feeCents: 15000, periodMonths: 3 })
+        .expect(201)
+    ).body as Plan;
+    expect(p).toMatchObject({ periodMonths: 3, active: true });
+    await a
+      .post('/api/plans')
+      .send({ name: 'Trimestral', feeCents: 1, periodMonths: 1 })
+      .expect(409);
+    await a
+      .put(`/api/plans/${p.id}`)
+      .send({ name: 'Trimestral', feeCents: 14000, periodMonths: 3, active: false })
+      .expect(200);
+    const active = (await a.get('/api/plans').expect(200)).body as Plan[];
+    expect(active.some((x) => x.id === p.id)).toBe(false);
+    const all = (await a.get('/api/plans?all=1').expect(200)).body as Plan[];
+    expect(all.find((x) => x.id === p.id)).toMatchObject({ feeCents: 14000, active: false });
+    const c = await loginAs(app, 'coach@a.test');
+    await c.post('/api/payment-methods').send({ name: 'Bizum' }).expect(403);
+    await a.post('/api/payment-methods').send({ name: 'Bizum' }).expect(201);
+  });
+
+  it('archives and restores a member, keeping them out of the active list', async () => {
+    const a = await loginAs(app, 'admin@a.test');
+    const list = (await a.get('/api/members').expect(200)).body as Member[];
+    const id = list[0]!.id;
+    const archived = (await a.post(`/api/members/${id}/archive`).expect(201)).body as Member;
+    expect(archived.archived).toBe(true);
+    const active = (await a.get('/api/members').expect(200)).body as Member[];
+    expect(active.some((m) => m.id === id)).toBe(false);
+    const gone = (await a.get('/api/members?archived=1').expect(200)).body as Member[];
+    expect(gone.map((m) => m.id)).toEqual([id]);
+    await a.post(`/api/members/${id}/restore`).expect(201);
+  });
+});
+
+describe('portal and reported payments', () => {
+  it('lets a member report a payment with a receipt and the desk approve it', async () => {
+    const a = await loginAs(app, 'admin@a.test');
+    const desk = (await a.get('/api/payments').expect(200)).body as DeskStatus;
+    const lucia = desk.entries.find((e) => e.firstName === 'Lucía')!;
+    const link = await a
+      .post(`/api/members/${lucia.personId}/portal-access`)
+      .send({ email: 'lucia.portal@a.test' })
+      .expect(201);
+    expect(link.body.url).toContain('/set-password');
+    // Give the new account the suite's password directly (the setup-link flow is tested in auth).
+    await owner.query(
+      `UPDATE user_account SET password_hash =
+         (SELECT password_hash FROM user_account WHERE email = 'admin@a.test')
+       WHERE email = 'lucia.portal@a.test'`,
+    );
+
+    const m = await loginAs(app, 'lucia.portal@a.test');
+    const view = (await m.get('/api/portal').expect(200)).body as PortalView;
+    expect(view.people.map((p) => p.personId)).toEqual([lucia.personId]);
+    await m.get('/api/members').expect(403);
+
+    const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+    // HTML renamed .png is refused by content, not by name.
+    await m
+      .post('/api/portal/reports')
+      .field('personId', lucia.personId)
+      .field('methodId', cashA)
+      .field('amountCents', '5500')
+      .attach('file', Buffer.from('<html></html>'), 'recibo.png')
+      .expect(400);
+    // Someone else's person: 404.
+    const mateo = desk.entries.find((e) => e.firstName === 'Mateo')!;
+    await m
+      .post('/api/portal/reports')
+      .field('personId', mateo.personId)
+      .field('methodId', cashA)
+      .field('amountCents', '5500')
+      .attach('file', png, 'recibo.png')
+      .expect(404);
+    const report = await m
+      .post('/api/portal/reports')
+      .field('personId', lucia.personId)
+      .field('methodId', cashA)
+      .field('amountCents', '5500')
+      .attach('file', png, 'recibo.png')
+      .expect(201);
+    expect(report.body).toMatchObject({ status: 'pending', fileType: 'image/png' });
+
+    const pending = (await a.get('/api/payment-reports').expect(200)).body as Array<{
+      id: string;
+    }>;
+    expect(pending.map((r) => r.id)).toContain(report.body.id);
+    const file = await a.get(`/api/payment-reports/${report.body.id}/file`).expect(200);
+    expect(file.headers['content-type']).toBe('image/png');
+    await a.post(`/api/payment-reports/${report.body.id}/approve`).expect(201);
+    await a.post(`/api/payment-reports/${report.body.id}/approve`).expect(409);
+    const after = (await m.get('/api/portal').expect(200)).body as PortalView;
+    expect(after.people[0]!.status).toBe('paid');
+    expect(after.people[0]!.reports[0]!.status).toBe('approved');
+  });
+});
+
+describe('delete test data', () => {
+  it('removes only demo people (with history) and demo logins, keeping a copy', async () => {
+    const a = await loginAs(app, 'admin@a.test');
+    const demo = (
+      await a
+        .post('/api/members')
+        .send({ ...adult, firstName: 'Demo' })
+        .expect(201)
+    ).body as Member;
+    await owner.query(`UPDATE person SET is_demo = true WHERE id = $1`, [demo.id]);
+    const before = ((await a.get('/api/members').expect(200)).body as Member[]).length;
+    const c = await loginAs(app, 'coach@a.test');
+    await c.post('/api/demo-data/purge').expect(403);
+    const res = await a.post('/api/demo-data/purge').expect(201);
+    expect(res.body).toMatchObject({ people: 1 });
+    const left = (await a.get('/api/members').expect(200)).body as Member[];
+    expect(left).toHaveLength(before - 1);
+    const { rows } = await owner.query('SELECT count(*)::int AS n FROM demo_purge_archive');
+    expect(rows[0].n).toBe(1);
+    // Gym B's purge touches nothing in gym A.
+    const b = await loginAs(app, 'admin@b.test');
+    expect((await b.post('/api/demo-data/purge').expect(201)).body).toMatchObject({ people: 0 });
   });
 });

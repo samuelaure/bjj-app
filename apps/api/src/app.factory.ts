@@ -27,7 +27,8 @@ export async function createApp(): Promise<INestApplication> {
   // CSRF: the session is a cookie, so a cross-site form could otherwise ride on it. Browsers send
   // Origin on every cross-site non-GET request; reject any that is not our own. Requests without
   // Origin (curl, the CLI, server-to-server) carry no ambient browser cookie, so they are not a
-  // CSRF vector. Bodies are JSON only (express.json), which a plain HTML form cannot produce.
+  // CSRF vector. The Origin check is the control for every body type, including the one multipart
+  // route (receipt upload, /portal/reports), which a plain cross-site HTML form could produce.
   const allowedOrigin = new URL(config.APP_ORIGIN).origin;
   app.use((req: Request, res: Response, next: NextFunction) => {
     const origin = req.get('origin');

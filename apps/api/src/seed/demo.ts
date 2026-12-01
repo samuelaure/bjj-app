@@ -12,9 +12,10 @@ import type { Tx } from '../db/db.service.js';
  */
 
 const PLANS = [
-  { key: 'adults', name: 'Adultos', fee: 5500 },
-  { key: 'kids', name: 'Niños', fee: 4000 },
-  { key: 'twice', name: '2 días/semana', fee: 4000 },
+  { key: 'adults', name: 'Adultos', fee: 5500, months: 1 },
+  { key: 'kids', name: 'Niños', fee: 4000, months: 1 },
+  { key: 'twice', name: '2 días/semana', fee: 4000, months: 1 },
+  { key: 'quarter', name: 'Adultos trimestral', fee: 15000, months: 3 },
 ] as const;
 type PlanKey = (typeof PLANS)[number]['key'];
 
@@ -60,10 +61,10 @@ const ADULTS: Adult[] = [
   { first: 'Lucía', last: 'Ferrer Soler', belt: 'blue', stripes: 3, plan: 'adults' },
   { first: 'Daniel', last: 'Ortega Ruiz', belt: 'white', stripes: 2, plan: 'twice' },
   { first: 'Marta', last: 'Navarro Gil', belt: 'white', stripes: 4, plan: 'adults' },
-  { first: 'Andrés', last: 'Vidal Pons', belt: 'brown', stripes: 1, plan: 'adults' },
+  { first: 'Andrés', last: 'Vidal Pons', belt: 'brown', stripes: 1, plan: 'quarter' },
   { first: 'Sofía', last: 'Romero Mas', belt: 'blue', stripes: 0, plan: 'twice' },
   { first: 'Pablo', last: 'Serrano Llorca', belt: 'white', stripes: 0, plan: 'adults' },
-  { first: 'Irene', last: 'Campos Martí', belt: 'purple', stripes: 0, plan: 'adults' },
+  { first: 'Irene', last: 'Campos Martí', belt: 'purple', stripes: 0, plan: 'quarter' },
   { first: 'Óscar', last: 'Reyes Beltrán', belt: 'black', stripes: 1, plan: null },
   {
     first: 'Rubén',
@@ -154,6 +155,9 @@ const KIDS: Kid[] = [
   },
 ];
 
+/** Everyone falls due on a different day: the desk list has some due soon and some later. */
+const BILLING_DAYS = [1, 5, 10, 15, 20, 25, 3, 8];
+
 /** Fictitious Spanish mobile numbers: 6XX, deterministic per index. */
 const phone = (i: number) => `6${String(10_000_000 + i * 7_919_311).slice(-8)}`;
 const email = (first: string, last: string) =>
@@ -172,9 +176,10 @@ function chance(...parts: string[]): number {
 const addDays = (iso: string, n: number) =>
   new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
-const previousMonth = (month: string) => {
+/** `month` minus `n` months (default 1). */
+const previousMonth = (month: string, n = 1) => {
   const [y, m] = month.split('-').map(Number) as [number, number];
-  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+  return new Date(Date.UTC(y, m - 1 - n, 1)).toISOString().slice(0, 7);
 };
 
 /**
@@ -183,12 +188,12 @@ const previousMonth = (month: string) => {
  */
 export async function seedDemo(tx: Tx, gymId: string, markers: string[], timeZone: string) {
   const marker = (i: number) => markers[i % markers.length]!;
-  const plans = new Map<PlanKey, { id: string; fee: number }>();
+  const plans = new Map<PlanKey, { id: string; fee: number; months: number }>();
   for (const p of PLANS) {
     const row = await tx.membershipPlan.create({
-      data: { gymId, name: p.name, monthlyFeeCents: p.fee },
+      data: { gymId, name: p.name, feeCents: p.fee, periodMonths: p.months },
     });
-    plans.set(p.key, { id: row.id, fee: p.fee });
+    plans.set(p.key, { id: row.id, fee: p.fee, months: p.months });
   }
 
   const schedules: Array<{ id: string; audience: string; weekday: number }> = [];
@@ -219,6 +224,8 @@ export async function seedDemo(tx: Tx, gymId: string, markers: string[], timeZon
     const row = await tx.person.create({
       data: {
         gymId,
+        isDemo: true,
+        billingDay: a.plan ? BILLING_DAYS[n % BILLING_DAYS.length] : null,
         kind: 'adult',
         firstName: a.first,
         lastName: a.last,
@@ -242,6 +249,7 @@ export async function seedDemo(tx: Tx, gymId: string, markers: string[], timeZon
     const guardian = await tx.person.create({
       data: {
         gymId,
+        isDemo: true,
         kind: 'guardian',
         firstName: k.guardian.first,
         lastName: k.guardian.last,
@@ -252,6 +260,8 @@ export async function seedDemo(tx: Tx, gymId: string, markers: string[], timeZon
     const row = await tx.person.create({
       data: {
         gymId,
+        isDemo: true,
+        billingDay: k.plan ? BILLING_DAYS[n % BILLING_DAYS.length] : null,
         kind: 'kid',
         firstName: k.first,
         lastName: k.last,
@@ -303,34 +313,41 @@ export async function seedDemo(tx: Tx, gymId: string, markers: string[], timeZon
   }
   await tx.attendance.createMany({ data: attendance });
 
-  // Last month: everyone with a plan paid except the two marked `owesLastMonth`. This month: the
-  // fee falls due on the 5th, so early in the month only some have paid (the rest are pending,
-  // not late) — and later in the month most have.
+  // Three months of history. Everyone paid on their billing day, except `owesLastMonth` (stopped
+  // paying last month: overdue now) and the `away` ones (did not pay this month). This month, only
+  // those whose billing day has already passed have paid, plus a few early payers — so the desk
+  // shows paid, due-soon and overdue members side by side.
+  const methods = await tx.paymentMethod.findMany({
+    where: { gymId },
+    orderBy: { createdAt: 'asc' },
+  });
+  const method = (i: number) => methods[i % 4 === 1 && methods.length > 1 ? 1 : 0]?.id ?? null;
   const payments = [];
-  const lastMonth = previousMonth(today.month);
   const dayOfMonth = Number(today.date.slice(8));
+  const persons = await tx.person.findMany({
+    where: { gymId, id: { in: members.map((m) => m.id) } },
+    select: { id: true, billingDay: true },
+  });
+  const billingDay = new Map(persons.map((p) => [p.id, p.billingDay ?? 1]));
   for (const [i, m] of members.entries()) {
     if (!m.plan) continue;
-    const fee = plans.get(m.plan)!.fee;
-    if (!m.owesLastMonth) {
+    const plan = plans.get(m.plan)!;
+    const day = billingDay.get(m.id)!;
+    // Monthly plans: the last three months, one payment each. The quarterly plan: one payment
+    // last month covering last month to next month.
+    for (const k of plan.months === 1 ? [2, 1, 0] : [1]) {
+      const month = previousMonth(today.month, k);
+      if (m.owesLastMonth && k <= 1) break;
+      if (k === 0 && (m.away || !(day <= dayOfMonth || i % 4 === 0))) break;
+      const due = `${month}-${String(day).padStart(2, '0')}`;
       payments.push({
         gymId,
         personId: m.id,
-        period: monthStart(lastMonth),
-        amountCents: fee,
-        paidOn: toDbDate(`${lastMonth}-0${1 + (i % 7)}`),
-        recordedBy: marker(i),
-      });
-    }
-    const paidThisMonth = dayOfMonth < 6 ? i % 5 < 2 : i % 4 !== 3;
-    if (paidThisMonth && !m.away) {
-      payments.push({
-        gymId,
-        personId: m.id,
-        period: monthStart(today.month),
-        amountCents: fee,
-        // Early payers paid in the last days of the previous month; never in the future.
-        paidOn: toDbDate(addDays(today.date, -(i % 3))),
+        period: monthStart(month),
+        monthsCovered: plan.months,
+        amountCents: plan.fee,
+        methodId: method(i),
+        paidOn: toDbDate(due <= today.date ? due : addDays(today.date, -(i % 3))),
         recordedBy: marker(i),
       });
     }
