@@ -13,6 +13,12 @@ permissions:
 
 jobs:
   restore:
+    # Off while production runs without backups (demo, fictitious data): it failed every Monday
+    # with nothing to restore, and an expected red check teaches people to ignore red checks.
+    # Turning backups on (COMPOSE_PROFILES=backup) and setting BACKUPS_ENABLED=true are one step
+    # (docs/deploy.md §5). If the variable is forgotten this job silently stops running, which is
+    # why the healthchecks.io "restore test" check is mandatory: its missing ping is the alarm.
+    if: vars.BACKUPS_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment: production
     services:
