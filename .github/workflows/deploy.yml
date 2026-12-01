@@ -31,7 +31,11 @@ jobs:
     # Off until the VPS exists (docs/deploy.md, step 6 sets DEPLOY_ENABLED=true): before that, every
     # push to main would show a failed deploy, and a red check that is "expected" teaches everyone
     # to ignore red checks.
-    if: vars.DEPLOY_ENABLED == 'true'
+    # A push deploys staging only once it has a host and an ENV_FILE (STAGING_ENABLED); until
+    # then only the manual production deploy runs.
+    if: >-
+      vars.DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' || vars.STAGING_ENABLED == 'true')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -71,7 +75,14 @@ jobs:
           # (a secret once held a single "-" and every deploy overwrote the server's .env with it).
           printf '%s\n' "$ENV_FILE" | tr -d '\r' | grep -v '^IMAGE_TAG=' > deploy.env
           echo "IMAGE_TAG=$TAG" >> deploy.env
-          for key in BJJ_ENV APP_HOST OWNER_DB_PASSWORD APP_DB_PASSWORD BACKUP_AGE_RECIPIENT; do
+          required="BJJ_ENV APP_HOST OWNER_DB_PASSWORD APP_DB_PASSWORD"
+          # Backups are opt-in (COMPOSE_PROFILES=backup); once on, every variable they need is
+          # mandatory, so a backup container can never start half-configured.
+          if grep -q '^COMPOSE_PROFILES=.*backup' deploy.env; then
+            required="$required BACKUP_AGE_RECIPIENT BACKUP_R2_BUCKET BACKUP_R2_ENDPOINT"
+            required="$required BACKUP_R2_ACCESS_KEY_ID BACKUP_R2_SECRET_ACCESS_KEY BACKUP_HC_PING_URL"
+          fi
+          for key in $required; do
             grep -q "^$key=." deploy.env || { echo "ENV_FILE is missing $key" >&2; exit 1; }
           done
           grep -q "^BJJ_ENV=$DEPLOY_ENV$" deploy.env || { echo "ENV_FILE is for another environment" >&2; exit 1; }

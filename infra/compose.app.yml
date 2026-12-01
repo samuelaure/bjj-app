@@ -56,7 +56,8 @@ services:
       APP_ORIGIN: https://${APP_HOST:?}
       COOKIE_SECURE: 'true'
       TRUST_PROXY_HOPS: '1'
-      BEHIND_CLOUDFLARE: 'true'
+      # 'true' only when APP_HOST is a Cloudflare-proxied record (see common/client-ip.ts).
+      BEHIND_CLOUDFLARE: ${BEHIND_CLOUDFLARE:-false}
     depends_on:
       postgres: { condition: service_healthy }
     networks: [db, egress, bjj-network]
@@ -74,19 +75,26 @@ services:
       - traefik.enable=true
       - traefik.http.routers.bjj-${BJJ_ENV}.rule=Host(`${APP_HOST}`)
       - traefik.http.routers.bjj-${BJJ_ENV}.entrypoints=websecure
-      # The gateway sets no default resolver on websecure, so each router names one. The records
-      # are proxied (orange cloud, like the rest of 9nau.com), so only the DNS-challenge resolver
-      # can issue: the gateway's TLS-ALPN `letsencrypt` resolver fails behind the proxy, which is
-      # what its logs show for violetacuesta.com on every retry (2026-11-27).
-      - traefik.http.routers.bjj-${BJJ_ENV}.tls.certresolver=letsencrypt-dns
+      # The gateway sets no default resolver on websecure, so each router names one, per host:
+      #  - `letsencrypt` (TLS-ALPN, the default): the record points straight at the VPS, as
+      #    bjj.samuelaure.com does (DNS at Hostinger, no proxy).
+      #  - `letsencrypt-dns`: required behind Cloudflare's proxy, where TLS-ALPN never reaches the
+      #    VPS (the gateway logs show violetacuesta.com failing that way, 2026-11-27). Only works
+      #    for zones the gateway's Cloudflare token can edit.
+      - traefik.http.routers.bjj-${BJJ_ENV}.tls.certresolver=${TLS_CERT_RESOLVER:-letsencrypt}
       - traefik.http.routers.bjj-${BJJ_ENV}.service=bjj-${BJJ_ENV}
       - traefik.http.services.bjj-${BJJ_ENV}.loadbalancer.server.port=3000
       # The gateway's default network is nau-network; without this it would try to reach the api
       # through a network the api is not on.
       - traefik.docker.network=bjj-network
 
+  # Off unless the .env sets COMPOSE_PROFILES=backup. The demo runs without it (fictitious data
+  # only, docs/plan-demo.md); it must be on, with a verified restore, before any real member is
+  # entered. deploy.yml refuses a backup profile with missing variables, so `:-` here never means
+  # a backup container running half-configured.
   backup:
     image: ghcr.io/samuelaure/bjj-app-backup:${IMAGE_TAG:?}
+    profiles: [backup]
     restart: unless-stopped
     environment:
       BJJ_ENV: ${BJJ_ENV}
@@ -94,15 +102,15 @@ services:
       PGUSER: bjj_owner
       PGPASSWORD: ${OWNER_DB_PASSWORD}
       PGDATABASE: bjj
-      AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:?}
-      R2_BUCKET: ${BACKUP_R2_BUCKET:?}
+      AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+      R2_BUCKET: ${BACKUP_R2_BUCKET:-}
       RCLONE_CONFIG_R2_TYPE: s3
       RCLONE_CONFIG_R2_PROVIDER: Cloudflare
-      RCLONE_CONFIG_R2_ENDPOINT: ${BACKUP_R2_ENDPOINT:?}
-      RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${BACKUP_R2_ACCESS_KEY_ID:?}
-      RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${BACKUP_R2_SECRET_ACCESS_KEY:?}
+      RCLONE_CONFIG_R2_ENDPOINT: ${BACKUP_R2_ENDPOINT:-}
+      RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${BACKUP_R2_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${BACKUP_R2_SECRET_ACCESS_KEY:-}
       RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
-      HC_PING_URL: ${BACKUP_HC_PING_URL:?}
+      HC_PING_URL: ${BACKUP_HC_PING_URL:-}
     depends_on:
       postgres: { condition: service_healthy }
     networks: [db, egress]
