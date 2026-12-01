@@ -6,6 +6,8 @@ import { useMe } from './features/auth/session';
 import { AttendancePage } from './features/attendance/AttendancePage';
 import { RosterPage } from './features/attendance/RosterPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
+import { PortalPage } from './features/portal/PortalPage';
+import { SettingsPage } from './features/settings/SettingsPage';
 import { HomePage } from './features/home/HomePage';
 import { Layout, useAccess } from './features/home/Layout';
 import { MemberFormPage } from './features/members/MemberFormPage';
@@ -33,11 +35,13 @@ function RequireSession() {
 }
 
 /**
- * Staff land on today's classes, the screen used most at the gym. Anyone else (a platform admin
- * with no gym role) gets the home page with the gym switcher.
+ * Staff land on today's classes, the screen used most at the gym; members and guardians on their
+ * portal. Anyone else (a platform admin with no gym role) gets the home page with the gym switcher.
  */
 function Start() {
-  return useAccess().staff ? <AttendancePage /> : <HomePage />;
+  const access = useAccess();
+  if (access.staff) return <AttendancePage />;
+  return access.member ? <PortalPage /> : <HomePage />;
 }
 
 const router = createBrowserRouter([
@@ -56,6 +60,7 @@ const router = createBrowserRouter([
           { path: 'members/:id', element: <MemberFormPage /> },
           { path: 'payments', element: <PaymentsPage /> },
           { path: 'summary', element: <DashboardPage /> },
+          { path: 'settings', element: <SettingsPage /> },
           { path: 'staff', element: <StaffPage /> },
           { path: 'platform', element: <PlatformPage /> },
           { path: '*', element: <Navigate to="/" replace /> },

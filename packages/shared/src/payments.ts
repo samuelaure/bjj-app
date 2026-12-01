@@ -49,7 +49,12 @@ export const reportPaymentSchema = z.object({
   personId: z.uuid(),
   methodId: z.uuid(),
   amountCents: z.coerce.number().int().min(1).max(1_000_000),
-  note: z.string().trim().max(300).optional().transform((v) => (v ? v : null)),
+  note: z
+    .string()
+    .trim()
+    .max(300)
+    .optional()
+    .transform((v) => (v ? v : null)),
 });
 
 export const rejectReportSchema = z.object({ reason: z.string().trim().min(1).max(200) });

@@ -10,12 +10,15 @@ import {
   type Member,
   type MemberInput,
   type MemberKind,
+  type PasswordLinkResponse,
+  type PaymentRow,
   type Plan,
 } from '@bjj/shared';
 import { BeltBadge } from '../../components/BeltBadge';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { api } from '../../lib/api';
-import { formatCents } from '../../lib/format';
+import { formatCents, formatDate, formatMonth } from '../../lib/format';
+import { useRefreshPayments, VoidForm } from '../payments/PaymentsPage';
 import { useSession } from '../auth/session';
 import { MEMBERS_KEY } from './MembersPage';
 
@@ -30,8 +33,12 @@ type Draft = {
   belt: Belt;
   stripes: number;
   planId: string;
+  billingDay: number;
   guardian: GuardianDraft;
 };
+
+/** New members fall due on the day they join (capped at 28, which every month has). */
+const todayDay = () => Math.min(28, new Date().getDate());
 
 const emptyGuardian: GuardianDraft = { firstName: '', lastName: '', phone: '', email: '' };
 
@@ -47,6 +54,7 @@ function draftFrom(m: Member | undefined): Draft {
       belt: 'white',
       stripes: 0,
       planId: '',
+      billingDay: todayDay(),
       guardian: emptyGuardian,
     };
   }
@@ -60,6 +68,7 @@ function draftFrom(m: Member | undefined): Draft {
     belt: m.belt,
     stripes: m.stripes,
     planId: m.planId ?? '',
+    billingDay: m.billingDay ?? todayDay(),
     guardian: m.guardian
       ? {
           firstName: m.guardian.firstName,
@@ -80,12 +89,19 @@ export function MemberFormPage() {
     enabled: Boolean(id),
   });
   const plans = useQuery({ queryKey: ['plans'], queryFn: () => api<Plan[]>('/plans') });
+  const me = useSession();
+  const desk = me.gym?.roles.some((r) => r === 'admin' || r === 'reception') ?? false;
 
   if (id && member.isPending) return null;
   if (member.error || plans.error) return <ErrorMessage error={member.error ?? plans.error} />;
   if (!plans.data) return null;
   // key: a fresh form per member, so navigating between members never keeps stale input.
-  return <MemberForm key={id ?? 'new'} member={member.data} plans={plans.data} />;
+  return (
+    <>
+      <MemberForm key={id ?? 'new'} member={member.data} plans={plans.data} />
+      {member.data && desk && <MemberAccount member={member.data} />}
+    </>
+  );
 }
 
 function MemberForm({ member, plans }: { member: Member | undefined; plans: Plan[] }) {
@@ -133,6 +149,7 @@ function MemberForm({ member, plans }: { member: Member | undefined; plans: Plan
       belt: d.belt,
       stripes: d.stripes,
       planId: d.planId || null,
+      billingDay: d.planId ? d.billingDay : null,
       guardian,
     });
   };
@@ -146,7 +163,25 @@ function MemberForm({ member, plans }: { member: Member | undefined; plans: Plan
         <h1 className="text-xl font-semibold">
           {member ? t('members.editTitle') : t('members.new')}
         </h1>
+        {member?.archived && (
+          <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs">
+            {t('members.archivedBadge')}
+          </span>
+        )}
+        {member?.isDemo && (
+          <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs text-violet-800">
+            {t('members.demoBadge')}
+          </span>
+        )}
       </div>
+      {member && member.nextDue && (
+        <p className="text-sm text-slate-600">
+          {t('members.statusLine', {
+            status: t(`payStatus.${member.paymentStatus}`),
+            date: formatDate(member.nextDue),
+          })}
+        </p>
+      )}
 
       <fieldset disabled={!canEdit} className="flex flex-col gap-5">
         <fieldset>
@@ -262,11 +297,28 @@ function MemberForm({ member, plans }: { member: Member | undefined; plans: Plan
               <option value="">{t('members.noPlan')}</option>
               {plans.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {`${p.name} · ${formatCents(p.monthlyFeeCents)}`}
+                  {`${p.name} · ${formatCents(p.feeCents)} ${t(`planPeriod.${p.periodMonths as 1 | 3 | 6 | 12}`)}`}
                 </option>
               ))}
             </select>
           </Field>
+          {d.planId && (
+            <Field id="m-billing" label={t('members.billingDay')}>
+              <select
+                id="m-billing"
+                className="field"
+                value={d.billingDay}
+                onChange={(e) => set('billingDay', Number(e.target.value))}
+              >
+                {Array.from({ length: 28 }, (_, i) => i + 1).map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-sm text-slate-500">{t('members.billingDayHelp')}</p>
+            </Field>
+          )}
         </Card>
 
         {d.kind === 'kid' && (
@@ -351,6 +403,155 @@ function Field(props: { id: string; label: string; optional?: boolean; children:
         )}
       </label>
       {props.children}
+    </div>
+  );
+}
+
+/** Below the form, desk only: payment history, portal login and archive/restore. */
+function MemberAccount({ member }: { member: Member }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const refresh = useRefreshPayments();
+  const history = useQuery({
+    queryKey: ['payments', 'person', member.id],
+    queryFn: () => api<PaymentRow[]>(`/payments/person/${member.id}`),
+  });
+  const [voiding, setVoiding] = useState<string | null>(null);
+  const [email, setEmail] = useState(
+    member.kind === 'kid' ? (member.guardian?.email ?? '') : (member.email ?? ''),
+  );
+  const access = useMutation({
+    mutationFn: () =>
+      api<PasswordLinkResponse>(`/members/${member.id}/portal-access`, {
+        method: 'POST',
+        body: { email },
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: MEMBERS_KEY }),
+  });
+  const archive = useMutation({
+    mutationFn: () =>
+      api<Member>(`/members/${member.id}/${member.archived ? 'restore' : 'archive'}`, {
+        method: 'POST',
+      }),
+    onSuccess: async () => {
+      await refresh();
+      void navigate('/members');
+    },
+  });
+
+  return (
+    <div className="flex flex-col gap-5 pb-8">
+      <Card>
+        <h2 className="font-medium">{t('payments.history')}</h2>
+        {history.data?.length === 0 && <p className="text-slate-500">{t('payments.noHistory')}</p>}
+        <ul className="divide-y divide-slate-100">
+          {history.data?.map((p) => (
+            <li key={p.id} className="flex flex-col gap-1 py-2">
+              <div className="flex items-baseline gap-2">
+                <span
+                  className={`flex-1 font-medium ${p.voided ? 'text-slate-400 line-through' : ''}`}
+                >
+                  {t('payments.periodLabel', {
+                    count: p.monthsCovered,
+                    from: formatMonth(p.month),
+                    extra: p.monthsCovered - 1,
+                  })}
+                </span>
+                <span className="tabular-nums">{formatCents(p.amountCents)}</span>
+              </div>
+              <span className="text-sm text-slate-500">
+                {t('payments.paidOn', { date: formatDate(p.paidOn) })}
+                {p.methodName && ` · ${p.methodName}`}
+              </span>
+              {p.voided ? (
+                <span className="text-sm text-slate-500">
+                  {t('payments.voided', { reason: p.voidReason })}
+                </span>
+              ) : voiding === p.id ? (
+                <VoidForm
+                  payment={p}
+                  onDone={async () => {
+                    setVoiding(null);
+                    await refresh();
+                  }}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="self-start text-sm text-slate-600 underline"
+                  onClick={() => setVoiding(p.id)}
+                >
+                  {t('payments.void')}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+        <ErrorMessage error={history.error} />
+      </Card>
+
+      <Card>
+        <h2 className="font-medium">{t('members.portal')}</h2>
+        <p className="text-sm text-slate-500">
+          {member.kind === 'kid' ? t('members.portalHelpKid') : t('members.portalHelpAdult')}
+        </p>
+        {member.hasPortal && !access.data && (
+          <p className="text-sm font-medium text-emerald-700">{t('members.portalActive')}</p>
+        )}
+        {!member.hasPortal && !access.data && (
+          <form
+            className="flex flex-col gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              access.mutate();
+            }}
+          >
+            <Field id="p-email" label={t('members.portalEmail')}>
+              <input
+                id="p-email"
+                className="field"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </Field>
+            <button className="btn-secondary" disabled={access.isPending}>
+              {t('members.portalCreate')}
+            </button>
+          </form>
+        )}
+        {access.data &&
+          (access.data.url ? (
+            <div className="flex flex-col gap-2">
+              <p className="text-sm">{t('members.portalLink')}</p>
+              <input className="field text-xs" readOnly value={access.data.url} />
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => void navigator.clipboard?.writeText(access.data.url ?? '')}
+              >
+                {t('actions.copy')}
+              </button>
+            </div>
+          ) : (
+            <p className="text-sm">{t('members.portalExisting')}</p>
+          ))}
+        <ErrorMessage error={access.error} />
+      </Card>
+
+      <button
+        type="button"
+        className="btn-secondary"
+        disabled={archive.isPending}
+        onClick={() => {
+          if (member.archived || window.confirm(t('members.archiveConfirm'))) archive.mutate();
+        }}
+      >
+        {member.archived ? t('members.restore') : t('members.archive')}
+      </button>
+      <ErrorMessage error={archive.error} />
     </div>
   );
 }

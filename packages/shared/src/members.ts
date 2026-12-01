@@ -71,7 +71,14 @@ export const memberInputSchema = z
     stripes: z.number().int().min(0).max(MAX_STRIPES),
     planId: z.uuid().nullable(),
     /** Day of the month the fee falls due, 1–28 (29–31 don't exist every month). */
-    billingDay: z.number().int().min(1).max(28).nullable().optional().transform((v) => v ?? null),
+    billingDay: z
+      .number()
+      .int()
+      .min(1)
+      .max(28)
+      .nullable()
+      .optional()
+      .transform((v) => v ?? null),
     guardian: guardianInputSchema.nullable(),
   })
   .superRefine((m, ctx) => {

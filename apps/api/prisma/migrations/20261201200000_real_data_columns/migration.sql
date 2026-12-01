@@ -22,7 +22,12 @@ ALTER TABLE "person" ADD CONSTRAINT "person_user_id_fkey" FOREIGN KEY ("user_id"
 -- Backfill, so no row keeps the old meaning. Everything in the gym "demo" so far was seeded by
 -- `cli.js seed-demo` (checked in production on 2026-12-01: no change made through the UI), and the
 -- seeded test logins are the @demo.test accounts.
-UPDATE "person" SET is_demo = true WHERE gym_id IN (SELECT id FROM gym WHERE slug = 'demo');
+-- Belt and braces: the seed writes no audit rows, the UI always does — so anyone with an audited
+-- 'create' was entered by a person and is real, whatever gym it is in.
+UPDATE "person" p SET is_demo = true
+  WHERE p.gym_id IN (SELECT id FROM gym WHERE slug = 'demo')
+    AND NOT EXISTS (SELECT 1 FROM audit_log a
+                    WHERE a.entity = 'person' AND a.action = 'create' AND a.entity_id = p.id::text);
 UPDATE "gym_role" r SET is_demo = true
   FROM user_account u WHERE u.id = r.user_id AND u.email LIKE '%@demo.test'
   AND r.gym_id IN (SELECT id FROM gym WHERE slug = 'demo');

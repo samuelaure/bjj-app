@@ -25,9 +25,6 @@ export function DashboardPage() {
   });
   const d = q.data;
   const maxWeek = Math.max(1, ...(d?.attendance.weeks.map((w) => w.count) ?? []));
-  const collectedPct = d?.fees.expectedCents
-    ? Math.min(100, Math.round((d.fees.collectedCents / d.fees.expectedCents) * 100))
-    : 0;
 
   return (
     <section className="flex flex-col gap-3">
@@ -42,30 +39,25 @@ export function DashboardPage() {
             <p className="text-3xl font-semibold tabular-nums">
               {formatCents(d.fees.collectedCents)}
             </p>
-            <p className="text-sm text-slate-500">
-              {t('dashboard.ofExpected', { amount: formatCents(d.fees.expectedCents) })}
-            </p>
-            <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-              <div className="h-full bg-emerald-500" style={{ width: `${collectedPct}%` }} />
-            </div>
+            {d.fees.overdue > 0 && (
+              <p className="font-medium text-red-700">
+                {t('dashboard.overdue', {
+                  count: d.fees.overdue,
+                  amount: formatCents(d.fees.overdueCents),
+                })}
+              </p>
+            )}
             <p className="font-medium text-amber-700">
               {d.fees.pending > 0
                 ? t('dashboard.pending', {
                     count: d.fees.pending,
                     amount: formatCents(d.fees.pendingCents),
                   })
-                : t('dashboard.allPaid')}
+                : d.fees.overdue === 0 && t('dashboard.allPaid')}
             </p>
-            {d.previousMonth.pending > 0 && (
-              <Link
-                to={`/payments?month=${d.previousMonth.month}`}
-                className="font-medium text-red-700 underline"
-              >
-                {t('dashboard.arrears', {
-                  count: d.previousMonth.pending,
-                  month: formatMonth(d.previousMonth.month).split(' ')[0]!.toLowerCase(),
-                  amount: formatCents(d.previousMonth.pendingCents),
-                })}
+            {d.reportsPending > 0 && (
+              <Link to="/payments" className="font-medium text-amber-800 underline">
+                {t('dashboard.reports', { count: d.reportsPending })}
               </Link>
             )}
             <Link to="/payments" className="btn-secondary mt-1">

@@ -15,7 +15,9 @@
     "confirm": "Confirmar",
     "search": "Buscar",
     "more": "Más",
-    "retry": "Reintentar"
+    "retry": "Reintentar",
+    "view": "Ver",
+    "close": "Cerrar"
   },
   "login": {
     "title": "Iniciar sesión",
@@ -46,7 +48,9 @@
     "attendance": "Asistencia",
     "members": "Miembros",
     "payments": "Pagos",
-    "dashboard": "Resumen"
+    "dashboard": "Resumen",
+    "settings": "Ajustes",
+    "portal": "Mi cuenta"
   },
   "roles": {
     "admin": "Administración",
@@ -108,8 +112,21 @@
       "future_date": "No se puede pasar lista de un día futuro."
     },
     "payments": {
-      "already_paid": "Este miembro ya tiene registrado el pago de este mes.",
-      "already_voided": "Este pago ya estaba anulado."
+      "already_paid": "Ese periodo ya está pagado (¿doble toque?).",
+      "already_voided": "Este pago ya estaba anulado.",
+      "no_plan": "Asigna un plan a este alumno antes de cobrarle.",
+      "invalid_method": "Ese método de pago ya no está disponible."
+    },
+    "settings": {
+      "duplicate_name": "Ya existe uno con ese nombre."
+    },
+    "portal": {
+      "already_linked": "Esta ficha ya tiene un acceso con otro correo.",
+      "account_in_use": "Ese correo ya está vinculado a otra ficha.",
+      "file_required": "Adjunta el comprobante.",
+      "file_too_big": "El archivo pesa más de 5 MB.",
+      "file_type": "Solo se admiten fotos (JPG, PNG, HEIC, WebP) o PDF.",
+      "already_reviewed": "Este comprobante ya estaba revisado."
     }
   },
   "members": {
@@ -140,7 +157,26 @@
     "guardian": "Tutor o tutora",
     "guardianHelp": "Persona de contacto responsable del menor.",
     "guardianShort": "Tutor: {{name}}",
-    "saved": "Guardado."
+    "saved": "Guardado.",
+    "billingDay": "Día de pago (de 1 a 28)",
+    "billingDayHelp": "Cada mes vence ese día.",
+    "archived": "Archivados",
+    "showArchived": "Ver archivados",
+    "showActive": "Ver activos",
+    "archive": "Dar de baja (archivar)",
+    "archiveConfirm": "Se oculta de las listas; sus pagos y asistencias se conservan. ¿Archivar?",
+    "restore": "Reactivar",
+    "archivedBadge": "De baja",
+    "demoBadge": "Prueba",
+    "statusLine": "{{status}} · próximo pago {{date}}",
+    "portal": "Acceso al portal",
+    "portalHelpAdult": "El alumno verá su plan, sus pagos y podrá enviar comprobantes.",
+    "portalHelpKid": "El acceso es para el tutor: verá a sus hijos.",
+    "portalEmail": "Correo para el acceso",
+    "portalCreate": "Crear acceso",
+    "portalLink": "Envíale este enlace para que ponga su contraseña (caduca en 72 h):",
+    "portalExisting": "Esa cuenta ya tenía contraseña: puede entrar directamente.",
+    "portalActive": "Tiene acceso al portal."
   },
   "belts": {
     "white": "Blanco",
@@ -157,6 +193,7 @@
   "payStatus": {
     "paid": "Al día",
     "pending": "Pendiente",
+    "overdue": "Atrasado",
     "no_plan": "Sin plan"
   },
   "attendance": {
@@ -176,21 +213,37 @@
   },
   "payments": {
     "title": "Pagos",
-    "previousMonth": "Mes anterior",
-    "nextMonth": "Mes siguiente",
-    "monthSummary": "{{paid}} al día · {{pending}} pendientes",
+    "summary": "{{overdue}} atrasados · {{pending}} pendientes · {{paid}} al día",
+    "filterOverdue": "Atrasados",
     "filterPending": "Pendientes",
     "filterPaid": "Al día",
     "filterAll": "Todos",
-    "charge": "Cobrar {{amount}}",
-    "chargeTitle": "Registrar pago en efectivo",
+    "charge": "Cobrar",
+    "chargeTitle": "Registrar pago",
+    "covers_one": "Cubre {{from}}",
+    "covers_other": "Cubre {{count}} meses desde {{from}}",
     "amount": "Importe (€)",
+    "method": "Método de pago",
     "paidOn": "Pagado el {{date}}",
+    "dueOn": "Vence el {{date}}",
+    "overdueSince": "Venció el {{date}}",
+    "lastPayment": "Último pago: {{date}} · {{amount}}",
     "void": "Anular",
     "voidReason": "Motivo de la anulación",
     "voidConfirm": "Anular pago",
+    "voided": "Anulado: {{reason}}",
     "noneInFilter": "Nadie en esta lista.",
-    "noPlanHint": "Sin plan asignado"
+    "noPlanHint": "Sin plan asignado",
+    "history": "Historial de pagos",
+    "noHistory": "Todavía no hay pagos.",
+    "periodLabel_one": "{{from}}",
+    "periodLabel_other": "{{from}} (+{{extra}} meses)",
+    "reports": "Comprobantes por revisar",
+    "reportFrom": "{{name}} · {{amount}} · {{method}}",
+    "viewReceipt": "Ver comprobante",
+    "approve": "Aprobar",
+    "reject": "Rechazar",
+    "rejectReason": "Motivo del rechazo"
   },
   "dashboard": {
     "title": "Resumen",
@@ -200,8 +253,8 @@
     "withoutPlan_other": "{{count}} sin plan",
     "collected": "Cobrado en {{month}}",
     "ofExpected": "de {{amount}} previstos",
-    "pending_one": "{{count}} pendiente · {{amount}}",
-    "pending_other": "{{count}} pendientes · {{amount}}",
+    "pending_one": "{{count}} vence esta semana · {{amount}}",
+    "pending_other": "{{count}} vencen esta semana · {{amount}}",
     "allPaid": "Todo cobrado",
     "seeWhoOwes": "Ver quién debe",
     "arrears_one": "{{count}} no pagó {{month}} ({{amount}})",
@@ -213,6 +266,57 @@
     "inactive": "Sin venir en las últimas 2 semanas",
     "inactiveNone": "Todos han venido en las últimas 2 semanas.",
     "lastSeen": "Última vez: {{date}}",
-    "neverSeen": "Sin asistencias registradas"
+    "neverSeen": "Sin asistencias registradas",
+    "overdue_one": "{{count}} atrasado · {{amount}}",
+    "overdue_other": "{{count}} atrasados · {{amount}}",
+    "reports_one": "{{count}} comprobante por revisar",
+    "reports_other": "{{count}} comprobantes por revisar"
+  },
+  "planPeriod": {
+    "1": "mensual",
+    "3": "trimestral",
+    "6": "semestral",
+    "12": "anual"
+  },
+  "planFee": "{{amount}} {{period}}",
+  "settings": {
+    "title": "Ajustes",
+    "plans": "Planes y cuotas",
+    "planName": "Nombre",
+    "planFee": "Precio (€)",
+    "planPeriod": "Periodicidad",
+    "active": "Activo",
+    "inactive": "Inactivo",
+    "newPlan": "Nuevo plan",
+    "methods": "Métodos de pago",
+    "methodsHelp": "Solo se registra cómo pagó cada alumno; la app no cobra.",
+    "newMethod": "Nuevo método",
+    "deactivate": "Desactivar",
+    "activate": "Activar",
+    "staffLink": "Equipo y accesos del personal",
+    "demo": "Datos de prueba",
+    "demoHelp": "Borra los alumnos ficticios (con sus pagos y asistencias) y los usuarios de prueba. Lo que hayáis creado vosotros no se toca. Se guarda una copia antes de borrar.",
+    "demoDelete": "Eliminar datos de prueba",
+    "demoConfirm": "Esto no se puede deshacer desde la app. ¿Eliminar los datos de prueba?",
+    "demoConfirmYes": "Sí, eliminar",
+    "demoDone": "Eliminados: {{people}} personas, {{payments}} pagos, {{attendance}} asistencias y {{logins}} accesos de prueba."
+  },
+  "portal": {
+    "title": "Mi cuenta",
+    "none": "Tu cuenta aún no está vinculada a ninguna ficha. Pídelo en recepción.",
+    "plan": "Plan",
+    "nextDue": "Próximo pago",
+    "report": "Avisar de un pago",
+    "reportHelp": "Elige cómo pagaste y adjunta el justificante (foto o PDF). Recepción lo revisará.",
+    "file": "Justificante",
+    "note": "Nota (opcional)",
+    "send": "Enviar",
+    "sent": "Enviado. Te lo confirmarán en recepción.",
+    "reports": "Avisos de pago enviados",
+    "reportStatus": {
+      "pending": "En revisión",
+      "approved": "Aprobado",
+      "rejected": "Rechazado"
+    }
   }
 }

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import type { Member, MemberKind, PaymentStatus } from '@bjj/shared';
 import { BeltBadge } from '../../components/BeltBadge';
 import { ErrorMessage } from '../../components/ErrorMessage';
@@ -20,6 +20,7 @@ type Filter = 'all' | MemberKind;
 export const STATUS_DOT: Record<PaymentStatus, string> = {
   paid: 'bg-emerald-500',
   pending: 'bg-amber-500',
+  overdue: 'bg-red-600',
   no_plan: 'bg-slate-300',
 };
 
@@ -27,7 +28,15 @@ export function MembersPage() {
   const { t } = useTranslation();
   const me = useSession();
   const canEdit = me.gym?.roles.some((r) => r === 'admin' || r === 'reception') ?? false;
-  const members = useMembers();
+  const [params, setParams] = useSearchParams();
+  const archived = params.get('archived') === '1';
+  const active = useMembers();
+  const gone = useQuery({
+    queryKey: [...MEMBERS_KEY, 'archived'],
+    queryFn: () => api<Member[]>('/members?archived=1'),
+    enabled: archived,
+  });
+  const members = archived ? gone : active;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
 
@@ -59,7 +68,18 @@ export function MembersPage() {
   return (
     <section className="flex flex-col gap-3">
       <div className="sticky top-0 z-10 -mx-4 flex flex-col gap-2 bg-slate-50/95 px-4 pt-1 pb-2 backdrop-blur">
-        <h1 className="text-2xl font-semibold">{t('members.title')}</h1>
+        <div className="flex items-baseline gap-2">
+          <h1 className="text-2xl font-semibold">
+            {archived ? t('members.archived') : t('members.title')}
+          </h1>
+          <button
+            type="button"
+            className="ml-auto text-sm text-slate-600 underline"
+            onClick={() => setParams(archived ? {} : { archived: '1' }, { replace: true })}
+          >
+            {archived ? t('members.showActive') : t('members.showArchived')}
+          </button>
+        </div>
         <input
           type="search"
           className="field"
