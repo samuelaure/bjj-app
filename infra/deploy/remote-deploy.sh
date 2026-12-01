@@ -19,7 +19,8 @@ docker network inspect bjj-network --format '{{range .Containers}}{{println .Nam
   || { echo "nau-gateway is not attached to bjj-network (docs/deploy.md §3)" >&2; exit 1; }
 
 docker login ghcr.io -u "$ghcr_user" --password-stdin >/dev/null
-docker compose pull api backup
+# Pulls the services of the active profiles only: no backup image while backups are off.
+docker compose pull
 docker compose --profile tools pull migrate
 
 # Migrations before the new api starts. Migrations are written to be backward compatible with
