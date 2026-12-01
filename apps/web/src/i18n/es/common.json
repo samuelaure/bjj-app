@@ -50,7 +50,8 @@
     "payments": "Pagos",
     "dashboard": "Resumen",
     "settings": "Ajustes",
-    "portal": "Mi cuenta"
+    "portal": "Mi cuenta",
+    "schedule": "Horario"
   },
   "roles": {
     "admin": "Administración",
@@ -127,6 +128,15 @@
       "file_too_big": "El archivo pesa más de 5 MB.",
       "file_type": "Solo se admiten fotos (JPG, PNG, HEIC, WebP) o PDF.",
       "already_reviewed": "Este comprobante ya estaba revisado."
+    },
+    "schedule": {
+      "out_of_range": "Solo se puede avisar para los próximos 7 días.",
+      "wrong_audience": "Esa clase no es para esta persona."
+    },
+    "checkin": {
+      "expired": "El código ha caducado. Vuelve a escanear el QR de recepción.",
+      "choose_person": "Elige quién entra.",
+      "no_class": "Ahora mismo no hay ninguna clase abierta para ti."
     }
   },
   "members": {
@@ -209,7 +219,11 @@
       "adults": "Adultos",
       "kids": "Niños",
       "all": "Todos"
-    }
+    },
+    "viaQr": "Confirmó con QR",
+    "intends": "Avisó que venía",
+    "weekLink": "Horario semanal",
+    "qrLink": "QR de entrada"
   },
   "payments": {
     "title": "Pagos",
@@ -318,5 +332,24 @@
       "approved": "Aprobado",
       "rejected": "Rechazado"
     }
+  },
+  "schedule": {
+    "title": "Horario",
+    "today": "Hoy",
+    "going": "Voy",
+    "notGoing": "Avisar que voy",
+    "goingFor": "{{name}} va",
+    "noClasses": "Sin clases.",
+    "help": "«Avisar que voy» solo es un aviso para el profesor; la asistencia se confirma al llegar."
+  },
+  "checkin": {
+    "displayTitle": "Escanea para confirmar tu asistencia",
+    "displayHelp": "El código cambia cada minuto. Abre la cámara del móvil y apunta al QR.",
+    "title": "Confirmar asistencia",
+    "working": "Confirmando…",
+    "done": "¡Listo, {{name}}! Asistencia confirmada en {{class}}.",
+    "who": "¿Quién entra?",
+    "missing": "Falta el código. Escanea el QR de recepción.",
+    "home": "Ir a mi cuenta"
   }
 }

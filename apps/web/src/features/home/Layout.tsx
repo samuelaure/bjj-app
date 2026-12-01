@@ -39,6 +39,13 @@ export function Layout() {
     { to: '/members', label: t('nav.members'), icon: <IconPeople />, show: access.staff },
     { to: '/payments', label: t('nav.payments'), icon: <IconEuro />, show: access.desk },
     { to: '/summary', label: t('nav.dashboard'), icon: <IconChart />, show: access.admin },
+    { to: '/', label: t('nav.portal'), icon: <IconPeople />, show: access.member && !access.staff },
+    {
+      to: '/schedule',
+      label: t('nav.schedule'),
+      icon: <IconCheck />,
+      show: access.member && !access.staff,
+    },
     { to: '/settings', label: t('nav.settings'), icon: <IconTeam />, show: access.admin },
     { to: '/platform', label: t('nav.platform'), icon: <IconBuilding />, show: access.platform },
   ];

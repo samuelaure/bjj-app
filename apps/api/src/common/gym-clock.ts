@@ -37,3 +37,16 @@ export function weekdayOf(date: string): number {
 export const toDbDate = (isoDate: string) => new Date(`${isoDate}T00:00:00Z`);
 export const fromDbDate = (d: Date) => d.toISOString().slice(0, 10);
 export const monthStart = (month: string) => toDbDate(`${month}-01`);
+
+/** Minutes after midnight now, in the gym's time zone (class times are stored the same way). */
+export function gymMinuteOfDay(timeZone: string, now: Date = new Date()): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((p) => p.type === type)!.value);
+  return get('hour') * 60 + get('minute');
+}

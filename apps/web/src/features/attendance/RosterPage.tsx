@@ -116,8 +116,17 @@ export function RosterPage() {
                   </svg>
                 )}
               </span>
-              <span className="min-w-0 flex-1 truncate font-medium">
-                {e.firstName} {e.lastName}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">
+                  {e.firstName} {e.lastName}
+                </span>
+                {(e.source === 'qr' || (e.intends && !e.present)) && (
+                  <span
+                    className={`text-xs font-medium ${e.source === 'qr' ? 'text-emerald-700' : 'text-sky-700'}`}
+                  >
+                    {e.source === 'qr' ? t('attendance.viaQr') : t('attendance.intends')}
+                  </span>
+                )}
               </span>
               <BeltBadge belt={e.belt} stripes={e.stripes} />
             </button>
@@ -129,7 +138,9 @@ export function RosterPage() {
 }
 
 function applyMark(r: ClassRoster, personId: string, present: boolean): ClassRoster {
-  const entries = r.entries.map((e) => (e.personId === personId ? { ...e, present } : e));
+  const entries = r.entries.map((e) =>
+    e.personId === personId ? { ...e, present, source: present ? ('desk' as const) : null } : e,
+  );
   return {
     entries,
     session: { ...r.session, presentCount: entries.filter((e) => e.present).length },

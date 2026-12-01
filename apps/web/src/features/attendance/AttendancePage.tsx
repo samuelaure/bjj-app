@@ -5,10 +5,12 @@ import type { TodayClasses } from '@bjj/shared';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { api } from '../../lib/api';
 import { formatDate, formatMinutes } from '../../lib/format';
+import { useAccess } from '../home/Layout';
 
 /** The day's timetable. Refetched on focus, so counts are fresh when the phone is picked up. */
 export function AttendancePage() {
   const { t } = useTranslation();
+  const access = useAccess();
   const day = useQuery({
     queryKey: ['classes', 'today'],
     queryFn: () => api<TodayClasses>('/classes'),
@@ -17,7 +19,17 @@ export function AttendancePage() {
   return (
     <section className="flex flex-col gap-4">
       <div>
-        <h1 className="text-2xl font-semibold">{t('attendance.title')}</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="mr-auto text-2xl font-semibold">{t('attendance.title')}</h1>
+          <Link to="/schedule" className="text-sm text-slate-600 underline">
+            {t('attendance.weekLink')}
+          </Link>
+          {access.desk && (
+            <Link to="/checkin/display" className="btn-secondary text-sm">
+              {t('attendance.qrLink')}
+            </Link>
+          )}
+        </div>
         {day.data && (
           <p className="text-slate-500">
             {t('attendance.today')}

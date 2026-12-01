@@ -15,6 +15,7 @@
     "@bjj/shared": "workspace:*",
     "@tanstack/react-query": "^5.108.4",
     "i18next": "^27.2.10",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^18.0.3",
@@ -22,6 +23,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vite-pwa/assets-generator": "^2.0.0",

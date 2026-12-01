@@ -30,6 +30,7 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { DbService } from '../db/db.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PaymentsModule, PaymentsService, toRow } from '../payments/payments.controller.js';
+import { peopleOf } from '../schedule/schedule.controller.js';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 type UploadedReceipt = { buffer: Buffer; originalname: string; size: number };
@@ -82,16 +83,12 @@ export class PortalService {
   ) {}
 
   private async myPeople(auth: AuthContext) {
-    const tx = this.db.tx;
-    const linked = await tx.person.findFirst({
-      where: { gymId: auth.gymId!, userId: auth.userId },
+    const people = await peopleOf(this.db.tx, auth.gymId!, auth.userId);
+    return this.db.tx.person.findMany({
+      where: { id: { in: people.map((p) => p.id) } },
+      include: { plan: true },
+      orderBy: { firstName: 'asc' },
     });
-    if (!linked) return [];
-    const where =
-      linked.kind === 'guardian'
-        ? { gymId: auth.gymId!, guardianId: linked.id, archivedAt: null }
-        : { gymId: auth.gymId!, id: linked.id, archivedAt: null };
-    return tx.person.findMany({ where, include: { plan: true }, orderBy: { firstName: 'asc' } });
   }
 
   async view(auth: AuthContext): Promise<PortalView> {
