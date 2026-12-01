@@ -74,7 +74,7 @@ export class ClassesService {
     this.assertNotFuture(date, today.date);
     const schedule = await this.findSchedule(gymId, scheduleId, date);
     const tx = this.db.tx;
-    const [people, marks] = await Promise.all([
+    const [people, marks, intents] = await Promise.all([
       tx.person.findMany({
         where: {
           gymId,
@@ -85,10 +85,15 @@ export class ClassesService {
       }),
       tx.attendance.findMany({
         where: { gymId, scheduleId, classDate: toDbDate(date), present: true },
+        select: { personId: true, source: true },
+      }),
+      tx.classIntent.findMany({
+        where: { gymId, scheduleId, classDate: toDbDate(date), going: true },
         select: { personId: true },
       }),
     ]);
-    const present = new Set(marks.map((m) => m.personId));
+    const present = new Map(marks.map((m) => [m.personId, m.source as 'desk' | 'qr']));
+    const intends = new Set(intents.map((i) => i.personId));
     return {
       session: toSession(schedule, date, present.size),
       entries: people.map((p) => ({
@@ -99,6 +104,8 @@ export class ClassesService {
         belt: p.belt as Belt,
         stripes: p.stripes,
         present: present.has(p.id),
+        source: present.get(p.id) ?? null,
+        intends: intends.has(p.id),
       })),
     };
   }
@@ -134,7 +141,8 @@ export class ClassesService {
         present: input.present,
         markedBy: auth.userId,
       },
-      update: { present: input.present, markedBy: auth.userId },
+      // A desk mark (or unmark) takes over from a QR one: the instructor has the last word.
+      update: { present: input.present, markedBy: auth.userId, source: 'desk' },
     });
     await this.audit.record({
       entity: 'attendance',

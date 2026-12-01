@@ -61,6 +61,7 @@ model Gym {
   people         Person[]
   classes        ClassSchedule[]
   paymentMethods PaymentMethod[]
+  checkinCodes   CheckinCode[]
 
   @@map("gym")
 }
@@ -257,6 +258,7 @@ model Person {
   attendance Attendance[]
   payments   Payment[]
   reports    PaymentReport[]
+  intents    ClassIntent[]
 
   @@unique([gymId, id])
   @@unique([gymId, userId])
@@ -289,8 +291,9 @@ model ClassSchedule {
   createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz
 
-  gym        Gym          @relation(fields: [gymId], references: [id])
+  gym        Gym           @relation(fields: [gymId], references: [id])
   attendance Attendance[]
+  intents    ClassIntent[]
 
   @@unique([gymId, id])
   @@index([gymId, weekday])
@@ -306,6 +309,8 @@ model Attendance {
   personId   String   @map("person_id") @db.Uuid
   classDate  DateTime @map("class_date") @db.Date
   present    Boolean  @default(true)
+  /// "desk" (staff tapped the name) or "qr" (the member scanned the code at reception).
+  source     String   @default("desk")
   markedBy   String   @map("marked_by") @db.Uuid
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
@@ -412,4 +417,38 @@ model DemoPurgeArchive {
   payload  Json
 
   @@map("demo_purge_archive")
+}
+
+/// "I'm coming" to one class on one date. A heads-up for the instructor, never attendance.
+/// Withdrawn by setting going = false (no DELETE, same as attendance).
+model ClassIntent {
+  id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId      String   @map("gym_id") @db.Uuid
+  scheduleId String   @map("schedule_id") @db.Uuid
+  personId   String   @map("person_id") @db.Uuid
+  classDate  DateTime @map("class_date") @db.Date
+  going      Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  schedule ClassSchedule @relation(fields: [gymId, scheduleId], references: [gymId, id], map: "class_intent_schedule_same_gym")
+  person   Person        @relation(fields: [gymId, personId], references: [gymId, id], map: "class_intent_person_same_gym")
+
+  @@unique([scheduleId, personId, classDate])
+  @@index([gymId, classDate])
+  @@map("class_intent")
+}
+
+/// The rotating code behind the reception QR. Short-lived, so a photo of the QR sent to a friend
+/// stops working within minutes.
+model CheckinCode {
+  code      String   @id
+  gymId     String   @map("gym_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+
+  gym Gym @relation(fields: [gymId], references: [id])
+
+  @@index([gymId, createdAt])
+  @@map("checkin_code")
 }
