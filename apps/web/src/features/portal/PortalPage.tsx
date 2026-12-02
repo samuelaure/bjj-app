@@ -14,6 +14,7 @@ import type {
 import { useNavigate } from 'react-router';
 import { BeltBadge } from '../../components/BeltBadge';
 import { QrCode } from '../../components/QrCode';
+import { ExtrasLine } from '../../components/ExtrasLine';
 import { QrScanner } from '../../components/QrScanner';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { api } from '../../lib/api';
@@ -44,7 +45,12 @@ export function PortalPage() {
       {view.data?.people.length === 0 && <p className="text-slate-600">{t('portal.none')}</p>}
       {view.data && view.data.people.length > 0 && <ScanEntry />}
       {view.data?.people.map((p) => (
-        <PersonCard key={p.personId} person={p} methods={view.data.methods} />
+        <PersonCard
+          key={p.personId}
+          person={p}
+          methods={view.data.methods}
+          plans={view.data.plans}
+        />
       ))}
       {view.data && view.data.people.length > 0 && <FeedbackForm />}
       <ProfileCard />
@@ -55,9 +61,11 @@ export function PortalPage() {
 function PersonCard({
   person: p,
   methods,
+  plans,
 }: {
   person: PortalPerson;
   methods: PortalView['methods'];
+  plans: PortalView['plans'];
 }) {
   const { t } = useTranslation();
   const [reporting, setReporting] = useState(false);
@@ -101,6 +109,8 @@ function PersonCard({
         </div>
       </dl>
       {p.feeCents === null && <p className="text-sm text-slate-500">{t('portal.noPlanHint')}</p>}
+      <ExtrasLine extras={p.extras} commitmentEndsOn={p.planChange?.commitmentEndsOn ?? null} />
+      <PlanChange person={p} plans={plans} />
       <details className="rounded-lg bg-slate-50 p-3">
         <summary className="cursor-pointer font-medium">{t('portal.myQr')}</summary>
         <div className="flex flex-col items-center gap-2 pt-3">
@@ -463,6 +473,73 @@ function ScanEntry() {
   ) : (
     <button type="button" className="btn-primary" onClick={() => setOpen(true)}>
       {t('portal.scanEntry')}
+    </button>
+  );
+}
+
+/** Ask for another plan; the desk approves and it applies from the next charge. */
+function PlanChange({ person, plans }: { person: PortalPerson; plans: PortalView['plans'] }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const options = plans.filter((x) => x.id !== person.planId);
+  const [open, setOpen] = useState(false);
+  const [to, setTo] = useState(options[0]?.id ?? '');
+  const send = useMutation({
+    mutationFn: () =>
+      api<void>('/portal/plan-change', {
+        method: 'POST',
+        body: { personId: person.personId, toPlanId: to },
+      }),
+    onSuccess: async () => {
+      setOpen(false);
+      await qc.invalidateQueries({ queryKey: ['portal'] });
+    },
+  });
+  if (person.planChange) {
+    return (
+      <p className="text-sm text-sky-700">
+        {t('planChange.pending', { plan: person.planChange.toPlanName })}
+      </p>
+    );
+  }
+  if (options.length === 0) return null;
+  return open ? (
+    <form
+      className="flex flex-col gap-2 rounded-lg bg-slate-50 p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        send.mutate();
+      }}
+    >
+      <p className="text-sm text-slate-600">{t('planChange.help')}</p>
+      <label className="label" htmlFor={`pcto-${person.personId}`}>
+        {t('planChange.to')}
+      </label>
+      <select
+        id={`pcto-${person.personId}`}
+        className="field"
+        value={to}
+        onChange={(e) => setTo(e.target.value)}
+      >
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {`${o.name} · ${formatCents(o.feeCents)} ${t(`planPeriod.${o.periodMonths as 1 | 3 | 6 | 12}`)}${o.minCommitmentMonths ? ` · ${t('settings.commitmentShort', { count: o.minCommitmentMonths })}` : ''}`}
+          </option>
+        ))}
+      </select>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" className="btn-secondary" onClick={() => setOpen(false)}>
+          {t('actions.cancel')}
+        </button>
+        <button className="btn-primary" disabled={send.isPending || !to}>
+          {t('planChange.send')}
+        </button>
+      </div>
+      <ErrorMessage error={send.error} />
+    </form>
+  ) : (
+    <button type="button" className="btn-secondary" onClick={() => setOpen(true)}>
+      {t('planChange.title')}
     </button>
   );
 }

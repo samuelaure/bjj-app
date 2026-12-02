@@ -19,6 +19,7 @@ import {
   type PaymentConcept,
   type Belt,
   type DeskEntry,
+  type ExtraCharges,
   type DeskStatus,
   type MemberKind,
   type PaymentRow,
@@ -116,6 +117,78 @@ export class PaymentsService {
           last: payments.get(p.id)?.[0] ?? null,
         },
       ]),
+    );
+  }
+
+  /**
+   * Insurance renews on each joining anniversary: it counts as paid for the current insurance year
+   * when an insurance payment was made since 30 days before that year started (people pay a little
+   * early). Registration is paid once. The minimum stay ends planStartedOn + minCommitmentMonths.
+   */
+  async extrasFor(
+    gymId: string,
+    people: Array<{
+      id: string;
+      joinedOn: Date;
+      planStartedOn: Date | null;
+      plan?: { minCommitmentMonths: number } | null;
+    }>,
+  ): Promise<Map<string, { extras: ExtraCharges; commitmentEndsOn: string | null }>> {
+    const tx = this.db.tx;
+    const [gym, today] = await Promise.all([
+      tx.gym.findUniqueOrThrow({ where: { id: gymId } }),
+      this.today(gymId),
+    ]);
+    const paid = await tx.payment.findMany({
+      where: {
+        gymId,
+        personId: { in: people.map((p) => p.id) },
+        voidedAt: null,
+        concept: { in: ['insurance', 'registration'] },
+      },
+      select: { personId: true, concept: true, paidOn: true },
+    });
+    return new Map(
+      people.map((p) => {
+        const joined = fromDbDate(p.joinedOn);
+        const year = Number(today.date.slice(0, 4));
+        const md = joined.slice(5);
+        // Last anniversary on or before today (29 Feb falls back to 28 Feb in common years).
+        const anniversary = (y: number) =>
+          md === '02-29' && new Date(Date.UTC(y, 1, 29)).getUTCMonth() !== 1
+            ? `${y}-02-28`
+            : `${y}-${md}`;
+        let start = anniversary(year);
+        if (start > today.date) start = anniversary(year - 1);
+        if (start < joined) start = joined;
+        const from = new Date(Date.parse(`${start}T00:00:00Z`) - 30 * 86_400_000);
+        const mine = paid.filter((x) => x.personId === p.id);
+        const insurancePaid = mine.some((x) => x.concept === 'insurance' && x.paidOn >= from);
+        const renewsOn = anniversary(Number(start.slice(0, 4)) + 1);
+        const extras: ExtraCharges = {
+          insurance:
+            gym.insuranceCents === null
+              ? { status: 'none', renewsOn: null }
+              : {
+                  status: insurancePaid ? 'paid' : 'due',
+                  renewsOn: insurancePaid ? renewsOn : null,
+                },
+          registration:
+            gym.registrationCents === null
+              ? 'none'
+              : mine.some((x) => x.concept === 'registration')
+                ? 'paid'
+                : 'due',
+        };
+        let commitmentEndsOn: string | null = null;
+        const months = p.plan?.minCommitmentMonths ?? 0;
+        if (months > 0 && p.planStartedOn) {
+          const s = fromDbDate(p.planStartedOn);
+          const end = `${addMonths(s.slice(0, 7), months)}${s.slice(7)}`;
+          if (end > today.date) commitmentEndsOn = end;
+        }
+        return [p.id, { extras, commitmentEndsOn }];
+      }),
     );
   }
 

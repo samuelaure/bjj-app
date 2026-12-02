@@ -108,6 +108,7 @@ function PlanForm({ plan, onDone }: { plan: Plan | null; onDone: () => void }) {
   const [period, setPeriod] = useState<Period>((plan?.periodMonths as Period) ?? 1);
   const [active, setActive] = useState(plan?.active ?? true);
   const [perWeek, setPerWeek] = useState(plan?.classesPerWeek ? String(plan.classesPerWeek) : '');
+  const [commitment, setCommitment] = useState(plan?.minCommitmentMonths ?? 0);
   const save = useMutation({
     mutationFn: (body: PlanInput) =>
       plan
@@ -125,6 +126,7 @@ function PlanForm({ plan, onDone }: { plan: Plan | null; onDone: () => void }) {
       feeCents: Math.round(Number(euros.replace(',', '.')) * 100),
       periodMonths: period,
       classesPerWeek: perWeek ? Number(perWeek) : null,
+      minCommitmentMonths: commitment,
       active,
     });
   };
@@ -191,6 +193,22 @@ function PlanForm({ plan, onDone }: { plan: Plan | null; onDone: () => void }) {
         ))}
       </select>
       <p className="text-sm text-slate-500">{t('settings.classesPerWeekHelp')}</p>
+      <label className="label" htmlFor={`pc-${id}`}>
+        {t('settings.commitment')}
+      </label>
+      <select
+        id={`pc-${id}`}
+        className="field"
+        value={commitment}
+        onChange={(e) => setCommitment(Number(e.target.value))}
+      >
+        <option value={0}>{t('settings.commitmentNone')}</option>
+        {[3, 6, 12].map((n) => (
+          <option key={n} value={n}>
+            {n}
+          </option>
+        ))}
+      </select>
       <label className="flex min-h-11 items-center gap-2">
         <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
         {t('settings.active')}
@@ -404,6 +422,7 @@ function GymCard() {
   const [draft, setDraft] = useState<{
     name: string;
     euros: string;
+    regEuros: string;
     graceDays: number;
     dueSoonDays: number;
     inactiveAfterDays: number;
@@ -421,6 +440,7 @@ function GymCard() {
   const d = draft ?? {
     name: gym.data.name,
     euros: gym.data.insuranceCents === null ? '' : String(gym.data.insuranceCents / 100),
+    regEuros: gym.data.registrationCents === null ? '' : String(gym.data.registrationCents / 100),
     graceDays: gym.data.graceDays,
     dueSoonDays: gym.data.dueSoonDays,
     inactiveAfterDays: gym.data.inactiveAfterDays,
@@ -436,6 +456,9 @@ function GymCard() {
             name: d.name,
             insuranceCents: d.euros.trim()
               ? Math.round(Number(d.euros.replace(',', '.')) * 100)
+              : null,
+            registrationCents: d.regEuros.trim()
+              ? Math.round(Number(d.regEuros.replace(',', '.')) * 100)
               : null,
             graceDays: d.graceDays,
             dueSoonDays: d.dueSoonDays,
@@ -465,6 +488,17 @@ function GymCard() {
           onChange={(e) => setDraft({ ...d, euros: e.target.value })}
         />
         <p className="text-sm text-slate-500">{t('settings.insuranceHelp')}</p>
+        <label className="label" htmlFor="g-reg">
+          {t('settings.registration')}
+        </label>
+        <input
+          id="g-reg"
+          className="field"
+          inputMode="decimal"
+          pattern="[0-9]*([.,][0-9]{1,2})?"
+          value={d.regEuros}
+          onChange={(e) => setDraft({ ...d, regEuros: e.target.value })}
+        />
         <h3 className="pt-2 font-medium">{t('settings.billing')}</h3>
         {(['graceDays', 'dueSoonDays', 'inactiveAfterDays'] as const).map((k) => (
           <div key={k}>
