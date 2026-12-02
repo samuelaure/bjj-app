@@ -17,6 +17,7 @@ import { api } from '../../lib/api';
 import { formatCents } from '../../lib/format';
 import { useRefreshPayments } from '../payments/PaymentsPage';
 import { StaffPage } from '../staff/StaffPage';
+import { TimetableEditor } from './TimetableEditor';
 
 type Period = (typeof PLAN_PERIODS)[number];
 
@@ -34,6 +35,7 @@ export function SettingsPage() {
       <h1 className="text-2xl font-semibold">{t('settings.title')}</h1>
       <GymCard />
       <Plans />
+      <TimetableEditor />
       <Methods />
       <div className="flex flex-col gap-3">
         <h2 className="font-medium">{t('settings.team')}</h2>

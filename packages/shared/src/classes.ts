@@ -57,6 +57,8 @@ export type WeekClass = {
   audience: ClassAudience;
   startMinute: number;
   endMinute: number;
+  instructorName: string | null;
+  capacity: number | null;
 };
 export type ScheduleWeek = {
   days: Array<{ date: string; weekday: number; classes: WeekClass[] }>;
@@ -79,3 +81,31 @@ export const checkinSchema = z.object({
   personId: z.uuid().optional(),
 });
 export type CheckinResult = { className: string; firstName: string };
+
+/** A class in the editable weekly timetable (admin). Removing one retires it (active = false). */
+export type TimetableClass = {
+  id: string;
+  name: string;
+  audience: ClassAudience;
+  /** ISO weekday, 1 = Monday. */
+  weekday: number;
+  startMinute: number;
+  endMinute: number;
+  instructorId: string | null;
+  instructorName: string | null;
+  capacity: number | null;
+  active: boolean;
+};
+
+export const timetableInputSchema = z
+  .object({
+    name: z.string().trim().min(1).max(80),
+    audience: z.enum(CLASS_AUDIENCES),
+    weekday: z.number().int().min(1).max(7),
+    startMinute: z.number().int().min(0).max(1439),
+    endMinute: z.number().int().min(1).max(1440),
+    instructorId: z.uuid().nullable(),
+    capacity: z.number().int().min(1).max(500).nullable(),
+  })
+  .refine((c) => c.endMinute > c.startMinute, { path: ['endMinute'], message: 'end_before_start' });
+export type TimetableInput = z.infer<typeof timetableInputSchema>;

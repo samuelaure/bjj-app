@@ -66,6 +66,16 @@ export function SchedulePage() {
                     </span>
                     <span className="min-w-0 flex-1 truncate font-medium">{c.name}</span>
                   </div>
+                  {(c.instructorName || c.capacity) && (
+                    <p className="text-xs text-slate-500">
+                      {[
+                        c.instructorName,
+                        c.capacity && t('schedule.capacity', { count: c.capacity }),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  )}
                   {who.length > 0 && (
                     <div className="flex flex-wrap gap-2">
                       {who.map((p) => {

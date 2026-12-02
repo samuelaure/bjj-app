@@ -7,12 +7,17 @@ import {
   HttpStatus,
   Injectable,
   Module,
+  Param,
+  ParseUUIDPipe,
   Post,
   Put,
 } from '@nestjs/common';
 import {
   checkinSchema,
   intentSchema,
+  timetableInputSchema,
+  type TimetableClass,
+  type TimetableInput,
   type CheckinCodeResponse,
   type CheckinResult,
   type ClassAudience,
@@ -74,6 +79,7 @@ export class ScheduleService {
     const today = gymDay((await this.gym(gymId)).timezone).date;
     const schedules = await tx.classSchedule.findMany({
       where: { gymId, active: true },
+      include: { instructor: true },
       orderBy: { startMinute: 'asc' },
     });
     const days = Array.from({ length: 7 }, (_, i) => {
@@ -90,6 +96,8 @@ export class ScheduleService {
             audience: s.audience as ClassAudience,
             startMinute: s.startMinute,
             endMinute: s.endMinute,
+            instructorName: s.instructor?.displayName ?? null,
+            capacity: s.capacity,
           })),
       };
     });
@@ -149,6 +157,65 @@ export class ScheduleService {
       },
       update: { going: input.going },
     });
+  }
+
+  async timetable(gymId: string): Promise<TimetableClass[]> {
+    const rows = await this.db.tx.classSchedule.findMany({
+      where: { gymId },
+      include: { instructor: true },
+      orderBy: [{ active: 'desc' }, { weekday: 'asc' }, { startMinute: 'asc' }],
+    });
+    return rows.map((s) => ({
+      id: s.id,
+      name: s.name,
+      audience: s.audience as ClassAudience,
+      weekday: s.weekday,
+      startMinute: s.startMinute,
+      endMinute: s.endMinute,
+      instructorId: s.instructorId,
+      instructorName: s.instructor?.displayName ?? null,
+      capacity: s.capacity,
+      active: s.active,
+    }));
+  }
+
+  /**
+   * Create or edit a class. The instructor must be one of this gym's staff (any staff role: an
+   * owner who teaches is often admin only). Editing keeps the row, so past attendance stays
+   * attached to it; removing sets active = false for the same reason.
+   */
+  async saveClass(gymId: string, id: string | null, input: TimetableInput) {
+    const tx = this.db.tx;
+    if (input.instructorId) {
+      const staff = await tx.gymRoleAssignment.findFirst({
+        where: {
+          gymId,
+          userId: input.instructorId,
+          role: { in: ['admin', 'reception', 'instructor'] },
+        },
+      });
+      if (!staff) throw new ApiError(HttpStatus.BAD_REQUEST, 'schedule.invalid_instructor');
+    }
+    const before = id ? await tx.classSchedule.findFirst({ where: { id, gymId } }) : null;
+    if (id && !before) throw notFound();
+    const row = id
+      ? await tx.classSchedule.update({ where: { id }, data: { ...input, active: true } })
+      : await tx.classSchedule.create({ data: { gymId, ...input } });
+    await this.audit.record({
+      entity: 'class_schedule',
+      entityId: row.id,
+      action: id ? 'update' : 'create',
+      before: before ?? undefined,
+      after: input,
+    });
+  }
+
+  async removeClass(gymId: string, id: string) {
+    const tx = this.db.tx;
+    const row = await tx.classSchedule.findFirst({ where: { id, gymId } });
+    if (!row) throw notFound();
+    await tx.classSchedule.update({ where: { id }, data: { active: false } });
+    await this.audit.record({ entity: 'class_schedule', entityId: id, action: 'remove' });
   }
 
   /** The current reception code; a new one once the latest is a minute old. */
@@ -254,6 +321,40 @@ export class ScheduleController {
   @Roles('member')
   intent(@Auth() auth: AuthContext, @Body(new ZodPipe(intentSchema)) body: IntentInput) {
     return this.schedule.setIntent(auth, body);
+  }
+
+  @Get('timetable')
+  @Roles('admin')
+  timetable(@Auth() auth: AuthContext) {
+    return this.schedule.timetable(auth.gymId!);
+  }
+
+  @Post('timetable')
+  @HttpCode(204)
+  @Roles('admin')
+  createClass(
+    @Auth() auth: AuthContext,
+    @Body(new ZodPipe(timetableInputSchema)) body: TimetableInput,
+  ) {
+    return this.schedule.saveClass(auth.gymId!, null, body);
+  }
+
+  @Put('timetable/:id')
+  @HttpCode(204)
+  @Roles('admin')
+  updateClass(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(timetableInputSchema)) body: TimetableInput,
+  ) {
+    return this.schedule.saveClass(auth.gymId!, id, body);
+  }
+
+  @Post('timetable/:id/remove')
+  @HttpCode(204)
+  @Roles('admin')
+  removeClass(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.schedule.removeClass(auth.gymId!, id);
   }
 
   @Get('checkin/code')
