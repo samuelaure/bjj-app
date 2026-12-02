@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
   ChangePassword,
+  PendingTerms,
   MethodDetails,
   PortalPerson,
   PortalView,
@@ -18,6 +19,7 @@ import { ErrorMessage } from '../../components/ErrorMessage';
 import { api } from '../../lib/api';
 import { formatCents, formatDate, formatMonth } from '../../lib/format';
 import { STATUS_DOT } from '../members/MembersPage';
+import { TermsGate } from '../terms/TermsPages';
 
 /**
  * What a member — or a guardian, once per kid — sees: belt, plan, next due date, history, and a
@@ -28,6 +30,12 @@ import { STATUS_DOT } from '../members/MembersPage';
 export function PortalPage() {
   const { t } = useTranslation();
   const view = useQuery({ queryKey: ['portal'], queryFn: () => api<PortalView>('/portal') });
+  // Conditions first: nothing else of the portal until every pending text is accepted.
+  const terms = useQuery({
+    queryKey: ['portal', 'terms'],
+    queryFn: () => api<PendingTerms[]>('/portal/terms'),
+  });
+  if (terms.data && terms.data.length > 0) return <TermsGate pending={terms.data} />;
   return (
     <section className="flex flex-col gap-4 pb-8">
       <h1 className="text-2xl font-semibold">{t('portal.title')}</h1>
