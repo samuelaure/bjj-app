@@ -107,3 +107,50 @@ describe('terms', () => {
     expect(pending.map((p) => p.version)).toEqual([2, 2]);
   });
 });
+
+describe('comments and suggestions', () => {
+  it('stores an anonymous message with no author, no audit row and no time', async () => {
+    const t = await loginAs(app, 'tutor@a.test');
+    const before = (await owner.query('SELECT count(*)::int AS n FROM audit_log')).rows[0].n;
+    await t
+      .post('/api/portal/feedback')
+      .send({ to: 'gym', body: 'Más clases de no-gi', anonymous: true })
+      .expect(204);
+    const after = (await owner.query('SELECT count(*)::int AS n FROM audit_log')).rows[0].n;
+    expect(after).toBe(before);
+    const { rows } = await owner.query(
+      `SELECT author_person_id, pg_typeof(created_on)::text AS t, substr(id::text, 15, 1) AS v FROM feedback`,
+    );
+    expect(rows[0]).toEqual({ author_person_id: null, t: 'date', v: '4' });
+
+    const a = await loginAs(app, 'admin@a.test');
+    const inbox = (await a.get('/api/feedback').expect(200)).body as Array<{
+      authorName: string | null;
+      body: string;
+    }>;
+    expect(inbox).toEqual([
+      expect.objectContaining({ body: 'Más clases de no-gi', authorName: null }),
+    ]);
+  });
+
+  it('identified messages carry the name; only the addressed instructor sees theirs', async () => {
+    const coach = await seedUser(owner, 'coach@a.test', {
+      gyms: [{ gymId: gymA, roles: ['instructor'] }],
+    });
+    const t = await loginAs(app, 'tutor@a.test');
+    const recipients = (await t.get('/api/portal/feedback/recipients').expect(200)).body as Array<{
+      id: string;
+    }>;
+    expect(recipients.map((r) => r.id)).toEqual(['gym', coach]);
+    await t
+      .post('/api/portal/feedback')
+      .send({ to: coach, body: 'Gracias por la clase', anonymous: false })
+      .expect(204);
+    const c = await loginAs(app, 'coach@a.test');
+    const mine = (await c.get('/api/feedback').expect(200)).body as Array<{ authorName: string }>;
+    expect(mine).toEqual([expect.objectContaining({ authorName: 'Marta Tutora', to: 'me' })]);
+    const a = await loginAs(app, 'admin@a.test');
+    const gymInbox = (await a.get('/api/feedback').expect(200)).body as unknown[];
+    expect(gymInbox).toHaveLength(1);
+  });
+});

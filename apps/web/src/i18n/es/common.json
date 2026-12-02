@@ -150,6 +150,9 @@
     },
     "terms": {
       "already_approved": "Esta versión ya estaba aprobada."
+    },
+    "feedback": {
+      "invalid_recipient": "Ese instructor ya no está en el gimnasio."
     }
   },
   "members": {
@@ -243,7 +246,8 @@
     "scan": "Escanear",
     "scanned": "✓ {{name}}",
     "alreadyScanned": "{{name}} ya estaba registrado",
-    "viaScan": "Escaneado por el profesor"
+    "viaScan": "Escaneado por el profesor",
+    "inboxLink": "Buzón"
   },
   "payments": {
     "title": "Pagos",
@@ -508,5 +512,21 @@
     "checkboxMinor": "He leído y acepto estas condiciones en nombre de {{name}}, menor a mi cargo, como su padre, madre o tutor legal.",
     "confirm": "Se guardará tu aceptación con la fecha, la hora y la versión del texto. ¿Confirmar?",
     "accept": "Aceptar"
+  },
+  "feedback": {
+    "title": "Comentarios y sugerencias",
+    "write": "Escribir al gimnasio o a un instructor",
+    "to": "Para",
+    "toGym": "El gimnasio",
+    "toMe": "Para ti",
+    "body": "Mensaje",
+    "anonymous": "Enviar de forma anónima",
+    "anonymousHelp": "No se guardará quién lo envía, ni siquiera en los registros internos. Solo queda la fecha, sin hora.",
+    "send": "Enviar",
+    "sent": "Mensaje enviado. ¡Gracias!",
+    "inbox": "Buzón",
+    "empty": "No hay mensajes.",
+    "anonymousAuthor": "Anónimo",
+    "markRead": "Marcar como leído"
   }
 }
