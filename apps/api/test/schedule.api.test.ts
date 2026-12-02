@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import type { CheckinCodeResponse, ClassRoster, ScheduleWeek } from '@bjj/shared';
+import type { CheckinCodeResponse, ClassRoster, ScheduleWeek, TimetableClass } from '@bjj/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { gymDay, gymMinuteOfDay } from '../src/common/gym-clock.js';
 import { loginAs, ownerPool, resetData, seedGym, seedUser, startApp } from './helpers.js';
@@ -119,5 +119,52 @@ describe('QR check-in', () => {
     await c.get('/api/checkin/code').expect(403);
     const m = await loginAs(app, 'lucia@a.test');
     await m.get('/api/checkin/code').expect(403);
+  });
+});
+
+describe('timetable editor', () => {
+  it('lets the admin create, edit and retire classes with an instructor and capacity', async () => {
+    await seedUser(owner, 'boss@a.test', { gyms: [{ gymId: gymA, roles: ['admin'] }] });
+    const a = await loginAs(app, 'boss@a.test');
+    const coach = (
+      await owner.query<{ id: string }>(`SELECT id FROM user_account WHERE email = 'coach@a.test'`)
+    ).rows[0]!.id;
+    const body = {
+      name: 'No-Gi',
+      audience: 'adults',
+      weekday: 6,
+      startMinute: 600,
+      endMinute: 690,
+      instructorId: coach,
+      capacity: 20,
+    };
+    await a.post('/api/timetable').send(body).expect(204);
+    await a
+      .post('/api/timetable')
+      .send({ ...body, endMinute: 500 })
+      .expect(400);
+    const outsider = (
+      await owner.query<{ id: string }>(`SELECT id FROM user_account WHERE email = 'member@b.test'`)
+    ).rows[0]!.id;
+    await a
+      .post('/api/timetable')
+      .send({ ...body, instructorId: outsider })
+      .expect(400);
+    let list = (await a.get('/api/timetable').expect(200)).body as TimetableClass[];
+    const nogi = list.find((c) => c.name === 'No-Gi')!;
+    expect(nogi).toMatchObject({ instructorName: 'coach', capacity: 20, active: true });
+    await a
+      .put(`/api/timetable/${nogi.id}`)
+      .send({ ...body, name: 'No-Gi avanzado', capacity: null })
+      .expect(204);
+    await a.post(`/api/timetable/${nogi.id}/remove`).expect(204);
+    list = (await a.get('/api/timetable').expect(200)).body as TimetableClass[];
+    expect(list.find((c) => c.id === nogi.id)).toMatchObject({
+      name: 'No-Gi avanzado',
+      capacity: null,
+      active: false,
+    });
+    const c = await loginAs(app, 'coach@a.test');
+    await c.post('/api/timetable').send(body).expect(403);
   });
 });

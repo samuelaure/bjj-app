@@ -92,6 +92,7 @@ model UserAccount {
   roles          GymRoleAssignment[]
   sessions       AuthSession[]
   people         Person[]
+  teaches        ClassSchedule[]
   passwordTokens PasswordToken[]
 
   @@map("user_account")
@@ -289,19 +290,25 @@ enum ClassAudience {
 /// type: Prisma maps TIME to a Date on 1970-01-01 UTC, which invites time-zone bugs for a value
 /// that has no date and no zone.
 model ClassSchedule {
-  id          String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  gymId       String        @map("gym_id") @db.Uuid
-  name        String
-  audience    ClassAudience
+  id           String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId        String        @map("gym_id") @db.Uuid
+  name         String
+  audience     ClassAudience
   /// ISO weekday: 1 = Monday … 7 = Sunday.
-  weekday     Int           @db.SmallInt
-  startMinute Int           @map("start_minute") @db.SmallInt
-  endMinute   Int           @map("end_minute") @db.SmallInt
-  active      Boolean       @default(true)
-  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+  weekday      Int           @db.SmallInt
+  startMinute  Int           @map("start_minute") @db.SmallInt
+  endMinute    Int           @map("end_minute") @db.SmallInt
+  active       Boolean       @default(true)
+  /// Who teaches it, when set. Any staff login of the gym; not enforced to hold the instructor role
+  /// (an owner who teaches is often admin only).
+  instructorId String?       @map("instructor_id") @db.Uuid
+  /// Optional cap; stored and shown, not enforced yet (bookings are only a heads-up).
+  capacity     Int?          @db.SmallInt
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz
 
   gym        Gym           @relation(fields: [gymId], references: [id])
+  instructor UserAccount?  @relation(fields: [instructorId], references: [id])
   attendance Attendance[]
   intents    ClassIntent[]
 

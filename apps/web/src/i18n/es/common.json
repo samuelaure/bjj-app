@@ -139,7 +139,8 @@
     },
     "schedule": {
       "out_of_range": "Solo se puede avisar para los próximos 7 días.",
-      "wrong_audience": "Esa clase no es para esta persona."
+      "wrong_audience": "Esa clase no es para esta persona.",
+      "invalid_instructor": "Esa persona no es del equipo del gimnasio."
     },
     "checkin": {
       "expired": "El código ha caducado. Vuelve a escanear el QR de recepción.",
@@ -394,7 +395,8 @@
     "goingFor": "{{name}}: reservada",
     "noClasses": "Sin clases.",
     "help": "«Reservar clase» avisa al profesor de que vas; la asistencia se confirma al llegar.",
-    "bookFor": "Reservar para {{name}}"
+    "bookFor": "Reservar para {{name}}",
+    "capacity": "Aforo {{count}}"
   },
   "checkin": {
     "displayTitle": "Escanea para confirmar tu asistencia",
@@ -437,5 +439,27 @@
     "event": "Evento",
     "shop": "Tienda",
     "other": "Otro"
+  },
+  "timetable": {
+    "title": "Horario de clases",
+    "add": "Añadir clase",
+    "name": "Nombre de la clase",
+    "weekday": "Día",
+    "audience": "Para",
+    "start": "Empieza",
+    "end": "Termina",
+    "instructor": "Instructor",
+    "capacity": "Aforo (opcional)",
+    "remove": "Eliminar del horario",
+    "removeConfirm": "La clase desaparece del horario. Las asistencias pasadas se conservan. ¿Eliminar?"
+  },
+  "weekday": {
+    "1": "Lunes",
+    "2": "Martes",
+    "3": "Miércoles",
+    "4": "Jueves",
+    "5": "Viernes",
+    "6": "Sábado",
+    "7": "Domingo"
   }
 }
