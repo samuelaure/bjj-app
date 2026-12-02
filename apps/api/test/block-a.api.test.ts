@@ -163,10 +163,22 @@ describe('settings', () => {
     const g = (
       await a
         .put('/api/settings/gym')
-        .send({ name: 'Mi Academia', insuranceCents: 3500 })
+        .send({
+          name: 'Mi Academia',
+          insuranceCents: 3500,
+          graceDays: 5,
+          dueSoonDays: 7,
+          inactiveAfterDays: 60,
+        })
         .expect(200)
     ).body as GymSettings;
-    expect(g).toEqual({ name: 'Mi Academia', insuranceCents: 3500 });
+    expect(g).toEqual({
+      name: 'Mi Academia',
+      insuranceCents: 3500,
+      graceDays: 5,
+      dueSoonDays: 7,
+      inactiveAfterDays: 60,
+    });
     const m = (
       await a
         .put(`/api/payment-methods/${bizum}`)
@@ -175,7 +187,16 @@ describe('settings', () => {
     ).body as PaymentMethod;
     expect(m.details).toMatchObject({ phone: '600111222' });
     const c = await loginAs(app, 'coach@a.test');
-    await c.put('/api/settings/gym').send({ name: 'X', insuranceCents: null }).expect(403);
+    await c
+      .put('/api/settings/gym')
+      .send({
+        name: 'X',
+        insuranceCents: null,
+        graceDays: 5,
+        dueSoonDays: 7,
+        inactiveAfterDays: 60,
+      })
+      .expect(403);
   });
 });
 

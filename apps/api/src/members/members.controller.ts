@@ -29,7 +29,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PaymentsModule, PaymentsService } from '../payments/payments.controller.js';
 
 const memberInclude = { plan: true, guardian: true } satisfies Prisma.PersonInclude;
-type Billing = { status: Member['paymentStatus']; nextDue: string | null };
+type Billing = { status: Member['paymentStatus']; nextDue: string | null; daysLate: number };
 type PersonRow = Prisma.PersonGetPayload<{ include: typeof memberInclude }>;
 
 /**
@@ -253,6 +253,7 @@ function toMember(r: PersonRow, billing: Billing): Member {
       : null,
     paymentStatus: billing.status,
     nextDue: billing.nextDue,
+    daysLate: billing.daysLate,
     archived: r.archivedAt !== null,
     isDemo: r.isDemo,
     hasPortal: (r.userId ?? r.guardian?.userId ?? null) !== null,

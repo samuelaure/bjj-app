@@ -18,6 +18,8 @@ export type DashboardSummary = {
     /** Past their due date, unpaid. */
     overdue: number;
     overdueCents: number;
+    /** More days late than the gym's inactive threshold. */
+    inactive: number;
   };
   /** Report-a-payment submissions waiting for the desk. */
   reportsPending: number;

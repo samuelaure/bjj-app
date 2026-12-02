@@ -55,6 +55,11 @@ export function DashboardPage() {
                   })
                 : d.fees.overdue === 0 && t('dashboard.allPaid')}
             </p>
+            {d.fees.inactive > 0 && (
+              <p className="text-sm text-slate-600">
+                {t('dashboard.inactive', { count: d.fees.inactive })}
+              </p>
+            )}
             {d.reportsPending > 0 && (
               <Link to="/payments" className="font-medium text-amber-800 underline">
                 {t('dashboard.reports', { count: d.reportsPending })}

@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type {
-  DeskEntry,
-  DeskStatus,
-  PaymentMethod,
-  PaymentRow,
-  RecordPayment,
-  ReportRow,
+import {
+  PAYMENT_CONCEPTS,
+  type DeskEntry,
+  type DeskStatus,
+  type PaymentConcept,
+  type PaymentMethod,
+  type PaymentRow,
+  type RecordPayment,
+  type ReportRow,
 } from '@bjj/shared';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { api } from '../../lib/api';
@@ -16,7 +18,7 @@ import { SORT_LABEL, useSort } from '../../components/SortSelect';
 import { SORT_KEYS } from '../../lib/format';
 import { MEMBERS_KEY, STATUS_DOT } from '../members/MembersPage';
 
-type Filter = 'overdue' | 'pending' | 'paid' | 'all';
+type Filter = 'overdue' | 'pending' | 'paid' | 'inactive' | 'all';
 
 export const useMethods = () =>
   useQuery({
@@ -69,6 +71,7 @@ export function PaymentsPage() {
     ['overdue', t('payments.filterOverdue')],
     ['pending', t('payments.filterPending')],
     ['paid', t('payments.filterPaid')],
+    ['inactive', t('payments.filterInactive')],
   ];
 
   return (
@@ -82,6 +85,7 @@ export function PaymentsPage() {
               overdue: count('overdue'),
               pending: count('pending'),
               paid: count('paid'),
+              inactive: count('inactive'),
             })}
           </p>
         )}
@@ -151,13 +155,17 @@ export function PaymentsPage() {
                   className={`block truncate text-sm ${e.status === 'overdue' ? 'text-red-700' : 'text-slate-500'}`}
                 >
                   {e.nextDue
-                    ? t(e.status === 'overdue' ? 'payments.overdueSince' : 'payments.dueOn', {
-                        date: formatDate(e.nextDue),
-                      })
+                    ? t(
+                        e.status === 'overdue' || e.status === 'inactive'
+                          ? 'payments.overdueSince'
+                          : 'payments.dueOn',
+                        { date: formatDate(e.nextDue) },
+                      )
                     : t('payments.noPlanHint')}
+                  {e.daysLate > 0 && ` · ${t('payments.daysLate', { count: e.daysLate })}`}
                 </span>
               </span>
-              {e.feeCents !== null && (
+              {
                 <button
                   type="button"
                   className={e.status === 'paid' ? 'btn-secondary text-sm' : 'btn-primary text-sm'}
@@ -165,7 +173,7 @@ export function PaymentsPage() {
                 >
                   {t('payments.charge')}
                 </button>
-              )}
+              }
             </div>
             {e.lastPayment && (
               <p className="pl-5 text-xs text-slate-500">
@@ -189,6 +197,15 @@ function ChargeForm(props: { entry: DeskEntry; onDone: () => Promise<void> }) {
   const methods = useMethods();
   const [euros, setEuros] = useState(((props.entry.feeCents ?? 0) / 100).toString());
   const [methodId, setMethodId] = useState('');
+  // No plan: only one-off concepts make sense (there is no period to cover).
+  const [concept, setConcept] = useState<PaymentConcept>(
+    props.entry.feeCents === null ? 'other' : 'membership',
+  );
+  const [periods, setPeriods] = useState(1);
+  const pickPeriods = (n: number) => {
+    setPeriods(n);
+    setEuros((((props.entry.feeCents ?? 0) * n) / 100).toString());
+  };
   const chosen = methodId || methods.data?.[0]?.id || '';
   const charge = useMutation({
     mutationFn: (body: RecordPayment) => api<PaymentRow>('/payments', { method: 'POST', body }),
@@ -198,14 +215,64 @@ function ChargeForm(props: { entry: DeskEntry; onDone: () => Promise<void> }) {
     e.preventDefault();
     // Typed with a comma on Spanish keyboards ("55,50"); cents as an integer, never a float sum.
     const cents = Math.round(Number(euros.replace(',', '.')) * 100);
-    charge.mutate({ personId: props.entry.personId, methodId: chosen, amountCents: cents });
+    charge.mutate({
+      personId: props.entry.personId,
+      methodId: chosen,
+      amountCents: cents,
+      concept,
+      periods: concept === 'membership' ? periods : 1,
+    });
   };
-  const months = props.entry.periodMonths ?? 1;
+  const months = (props.entry.periodMonths ?? 1) * periods;
   const from = props.entry.nextDue ? formatMonth(props.entry.nextDue.slice(0, 7)) : '';
   return (
     <form onSubmit={submit} className="flex flex-col gap-2 rounded-lg bg-slate-50 p-3">
       <p className="text-sm font-medium">{t('payments.chargeTitle')}</p>
-      <p className="text-sm text-slate-500">{t('payments.covers', { count: months, from })}</p>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="label" htmlFor={`con-${props.entry.personId}`}>
+            {t('payments.concept')}
+          </label>
+          <select
+            id={`con-${props.entry.personId}`}
+            className="field"
+            value={concept}
+            onChange={(e) => setConcept(e.target.value as PaymentConcept)}
+          >
+            {PAYMENT_CONCEPTS.filter(
+              (c) => c !== 'membership' || props.entry.feeCents !== null,
+            ).map((c) => (
+              <option key={c} value={c}>
+                {t(`paymentConcept.${c}`)}
+              </option>
+            ))}
+          </select>
+        </div>
+        {concept === 'membership' && (
+          <div>
+            <label className="label" htmlFor={`per-${props.entry.personId}`}>
+              {t('payments.periods')}
+            </label>
+            <select
+              id={`per-${props.entry.personId}`}
+              className="field"
+              value={periods}
+              onChange={(e) => pickPeriods(Number(e.target.value))}
+            >
+              {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+      <p className="text-sm text-slate-500">
+        {concept === 'membership'
+          ? t('payments.covers', { count: months, from })
+          : t('payments.oneOff')}
+      </p>
       <div className="grid grid-cols-2 gap-2">
         <div>
           <label className="label" htmlFor={`amt-${props.entry.personId}`}>
@@ -247,12 +314,20 @@ function ChargeForm(props: { entry: DeskEntry; onDone: () => Promise<void> }) {
   );
 }
 
-export function VoidForm(props: { payment: PaymentRow; onDone: () => Promise<void> }) {
+export function VoidForm(props: {
+  payment: PaymentRow;
+  onDone: () => Promise<void>;
+  /** Payments and "not charged"/pause rows are voided through different routes. */
+  path?: string;
+}) {
   const { t } = useTranslation();
   const [reason, setReason] = useState('');
   const voidIt = useMutation({
     mutationFn: () =>
-      api<void>(`/payments/${props.payment.id}/void`, { method: 'POST', body: { reason } }),
+      api<void>(props.path ?? `/payments/${props.payment.id}/void`, {
+        method: 'POST',
+        body: { reason },
+      }),
     onSuccess: props.onDone,
   });
   return (

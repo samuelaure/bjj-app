@@ -11,8 +11,12 @@ import {
   Post,
 } from '@nestjs/common';
 import {
+  pauseSchema,
+  reactivateSchema,
   recordPaymentSchema,
   voidPaymentSchema,
+  type PauseInput,
+  type PaymentConcept,
   type Belt,
   type DeskEntry,
   type DeskStatus,
@@ -23,14 +27,19 @@ import {
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthContext } from '../auth/auth.types.js';
 import { Auth, Roles } from '../auth/decorators.js';
-import { billingOf } from '../common/billing.js';
+import { addMonths, billingOf, type BillingRules, type Cover } from '../common/billing.js';
 import { ApiError, conflict, notFound } from '../common/errors.js';
 import { fromDbDate, gymDay, monthStart, toDbDate } from '../common/gym-clock.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { DbService } from '../db/db.service.js';
-import { Prisma, type Payment, type PaymentMethod } from '../generated/prisma/client.js';
+import {
+  Prisma,
+  type MembershipAdjustment,
+  type Payment,
+  type PaymentMethod,
+} from '../generated/prisma/client.js';
 
-const STATUS_ORDER = { overdue: 0, pending: 1, paid: 2, no_plan: 3 } as const;
+const STATUS_ORDER = { overdue: 0, inactive: 1, pending: 2, paid: 3, no_plan: 4 } as const;
 
 /**
  * The app records what was paid and how (cash, Bizum, transfer…); it never moves money. Shared
@@ -49,10 +58,19 @@ export class PaymentsService {
     return gymDay(gym.timezone);
   }
 
-  /** Live payments per person, newest first. */
+  async rules(gymId: string): Promise<BillingRules> {
+    const g = await this.db.tx.gym.findUniqueOrThrow({ where: { id: gymId } });
+    return {
+      graceDays: g.graceDays,
+      dueSoonDays: g.dueSoonDays,
+      inactiveAfterDays: g.inactiveAfterDays,
+    };
+  }
+
+  /** Live membership payments per person, newest first. */
   async livePayments(gymId: string, personIds: string[]) {
     const rows = await this.db.tx.payment.findMany({
-      where: { gymId, personId: { in: personIds }, voidedAt: null },
+      where: { gymId, personId: { in: personIds }, voidedAt: null, concept: 'membership' },
       include: { method: true },
       orderBy: [{ period: 'desc' }, { createdAt: 'desc' }],
     });
@@ -61,27 +79,39 @@ export class PaymentsService {
     return by;
   }
 
-  /** Billing for people already loaded with their plan. */
+  /** Billing for people already loaded: payments, "not charged" months and pauses all cover. */
   async billingFor(
     gymId: string,
     people: Array<{ id: string; planId: string | null; billingDay: number | null; joinedOn: Date }>,
   ) {
-    const today = (await this.today(gymId)).date;
-    const payments = await this.livePayments(
-      gymId,
-      people.map((p) => p.id),
-    );
+    const ids = people.map((p) => p.id);
+    const [today, rules, payments, adjustments] = await Promise.all([
+      this.today(gymId),
+      this.rules(gymId),
+      this.livePayments(gymId, ids),
+      this.db.tx.membershipAdjustment.findMany({
+        where: { gymId, personId: { in: ids }, voidedAt: null },
+      }),
+    ]);
+    const covers = new Map<string, Cover[]>();
+    const add = (personId: string, c: Cover) =>
+      covers.set(personId, [...(covers.get(personId) ?? []), c]);
+    for (const [personId, rows] of payments) {
+      for (const x of rows)
+        add(personId, { month: fromDbDate(x.period).slice(0, 7), months: x.monthsCovered });
+    }
+    for (const x of adjustments) {
+      add(x.personId, { month: fromDbDate(x.period).slice(0, 7), months: x.months });
+    }
     return new Map(
       people.map((p) => [
         p.id,
         {
           ...billingOf(
             { planId: p.planId, billingDay: p.billingDay, joinedOn: fromDbDate(p.joinedOn) },
-            (payments.get(p.id) ?? []).map((x) => ({
-              month: fromDbDate(x.period).slice(0, 7),
-              monthsCovered: x.monthsCovered,
-            })),
-            today,
+            covers.get(p.id) ?? [],
+            today.date,
+            rules,
           ),
           last: payments.get(p.id)?.[0] ?? null,
         },
@@ -112,6 +142,7 @@ export class PaymentsService {
         periodMonths: p.plan?.periodMonths ?? null,
         status: b.status,
         nextDue: b.nextDue,
+        daysLate: b.daysLate,
         lastPayment: b.last ? toRow(b.last, b.last.method) : null,
         isDemo: p.isDemo,
       };
@@ -126,12 +157,105 @@ export class PaymentsService {
 
   /** Full history of one member, voided rows included (they are part of the record). */
   async history(gymId: string, personId: string): Promise<PaymentRow[]> {
-    const rows = await this.db.tx.payment.findMany({
-      where: { gymId, personId },
-      include: { method: true },
-      orderBy: [{ period: 'desc' }, { createdAt: 'desc' }],
+    const [rows, adjustments] = await Promise.all([
+      this.db.tx.payment.findMany({
+        where: { gymId, personId },
+        include: { method: true },
+        orderBy: [{ period: 'desc' }, { createdAt: 'desc' }],
+      }),
+      this.db.tx.membershipAdjustment.findMany({ where: { gymId, personId } }),
+    ]);
+    return [...rows.map((r) => toRow(r, r.method)), ...adjustments.map(adjustmentRow)].sort(
+      (a, b) => b.month.localeCompare(a.month) || b.paidOn.localeCompare(a.paidOn),
+    );
+  }
+
+  /**
+   * "Reactivate membership" (the usual practice in gyms): billing restarts today — new billing
+   * day = today — and the unpaid months before are recorded as "not charged" with the reason.
+   * Nothing is deleted; the history shows the skipped months. Also brings an archived member back.
+   */
+  async reactivate(auth: AuthContext, personId: string, reason: string) {
+    const gymId = auth.gymId!;
+    const tx = this.db.tx;
+    const person = await tx.person.findFirst({
+      where: { id: personId, gymId, kind: { in: ['adult', 'kid'] } },
     });
-    return rows.map((r) => toRow(r, r.method));
+    if (!person) throw notFound();
+    if (!person.planId) throw new ApiError(HttpStatus.BAD_REQUEST, 'payments.no_plan');
+    const today = await this.today(gymId);
+    const b = (await this.billingFor(gymId, [person])).get(person.id)!;
+    const waived: string[] = [];
+    for (let m = b.nextPeriod!; m < today.month; m = addMonths(m, 1)) waived.push(m);
+    if (waived.length > 0) {
+      await tx.membershipAdjustment.create({
+        data: {
+          gymId,
+          personId,
+          kind: 'waiver',
+          period: monthStart(waived[0]!),
+          months: waived.length,
+          reason,
+          createdBy: auth.userId,
+        },
+      });
+    }
+    const billingDay = Math.min(28, Number(today.date.slice(8)));
+    await tx.person.update({ where: { id: personId }, data: { billingDay, archivedAt: null } });
+    await this.audit.record({
+      entity: 'person',
+      entityId: personId,
+      action: 'reactivate',
+      before: { billingDay: person.billingDay, archived: person.archivedAt !== null },
+      after: { billingDay, waivedFrom: waived[0] ?? null, waivedMonths: waived.length, reason },
+    });
+  }
+
+  /** Freeze whole months: they owe nothing and show as "paused" in the history. */
+  async pause(auth: AuthContext, personId: string, input: PauseInput) {
+    const gymId = auth.gymId!;
+    const tx = this.db.tx;
+    const person = await tx.person.findFirst({
+      where: { id: personId, gymId, kind: { in: ['adult', 'kid'] }, archivedAt: null },
+    });
+    if (!person) throw notFound();
+    if (input.from < (await this.today(gymId)).month) {
+      throw new ApiError(HttpStatus.BAD_REQUEST, 'payments.pause_in_past');
+    }
+    const row = await tx.membershipAdjustment.create({
+      data: {
+        gymId,
+        personId,
+        kind: 'pause',
+        period: monthStart(input.from),
+        months: input.months,
+        reason: input.reason,
+        createdBy: auth.userId,
+      },
+    });
+    await this.audit.record({
+      entity: 'membership_adjustment',
+      entityId: row.id,
+      action: 'pause',
+      after: input,
+    });
+  }
+
+  async voidAdjustment(gymId: string, id: string, reason: string) {
+    const tx = this.db.tx;
+    const row = await tx.membershipAdjustment.findFirst({ where: { id, gymId } });
+    if (!row) throw notFound();
+    if (row.voidedAt) throw conflict('payments.already_voided');
+    await tx.membershipAdjustment.update({
+      where: { id },
+      data: { voidedAt: new Date(), voidReason: reason },
+    });
+    await this.audit.record({
+      entity: 'membership_adjustment',
+      entityId: id,
+      action: 'void',
+      after: { reason },
+    });
   }
 
   async record(auth: AuthContext, input: RecordPayment): Promise<PaymentRow> {
@@ -143,21 +267,35 @@ export class PaymentsService {
    * Books the member's next unpaid period (the plan's length) with the given method and amount.
    * Also the approval path of a reported payment.
    */
-  async recordFor(gymId: string, userId: string, input: RecordPayment) {
+  async recordFor(
+    gymId: string,
+    userId: string,
+    input: RecordPayment,
+    source: 'desk' | 'portal' = 'desk',
+  ) {
     const tx = this.db.tx;
     const person = await tx.person.findFirst({
       where: { id: input.personId, gymId, kind: { in: ['adult', 'kid'] }, archivedAt: null },
       include: { plan: true },
     });
     if (!person) throw notFound();
-    if (!person.plan) throw new ApiError(HttpStatus.BAD_REQUEST, 'payments.no_plan');
+    const concept = input.concept ?? 'membership';
+    const periods = input.periods ?? 1;
+    if (concept === 'membership' && !person.plan) {
+      throw new ApiError(HttpStatus.BAD_REQUEST, 'payments.no_plan');
+    }
     const method = await tx.paymentMethod.findFirst({
       where: { id: input.methodId, gymId, active: true },
     });
     if (!method) throw new ApiError(HttpStatus.BAD_REQUEST, 'payments.invalid_method');
 
-    const b = (await this.billingFor(gymId, [person])).get(person.id)!;
     const today = await this.today(gymId);
+    // A one-off charge (insurance, registration…) is booked on the current month and covers no
+    // membership period; only membership payments go through the billing rules.
+    const b =
+      concept === 'membership'
+        ? (await this.billingFor(gymId, [person])).get(person.id)!
+        : { nextPeriod: today.month };
     let row: Payment & { method: PaymentMethod | null };
     try {
       row = await tx.payment.create({
@@ -165,7 +303,9 @@ export class PaymentsService {
           gymId,
           personId: person.id,
           period: monthStart(b.nextPeriod!),
-          monthsCovered: person.plan.periodMonths,
+          monthsCovered: concept === 'membership' ? person.plan!.periodMonths * periods : 1,
+          concept,
+          source,
           amountCents: input.amountCents,
           methodId: method.id,
           paidOn: toDbDate(today.date),
@@ -188,7 +328,8 @@ export class PaymentsService {
       after: {
         personId: person.id,
         month: b.nextPeriod,
-        monthsCovered: person.plan.periodMonths,
+        concept,
+        periods,
         amountCents: input.amountCents,
         method: method.name,
       },
@@ -215,6 +356,9 @@ export class PaymentsService {
 export function toRow(p: Payment, method: PaymentMethod | null): PaymentRow {
   return {
     id: p.id,
+    kind: 'payment',
+    concept: p.concept as PaymentConcept,
+    reason: null,
     month: fromDbDate(p.period).slice(0, 7),
     monthsCovered: p.monthsCovered,
     amountCents: p.amountCents,
@@ -222,6 +366,22 @@ export function toRow(p: Payment, method: PaymentMethod | null): PaymentRow {
     methodName: method?.name ?? null,
     voided: p.voidedAt !== null,
     voidReason: p.voidReason,
+  };
+}
+
+function adjustmentRow(a: MembershipAdjustment): PaymentRow {
+  return {
+    id: a.id,
+    kind: a.kind as 'waiver' | 'pause',
+    concept: 'membership',
+    reason: a.reason,
+    month: fromDbDate(a.period).slice(0, 7),
+    monthsCovered: a.months,
+    amountCents: 0,
+    paidOn: a.createdAt.toISOString().slice(0, 10),
+    methodName: null,
+    voided: a.voidedAt !== null,
+    voidReason: a.voidReason,
   };
 }
 
@@ -243,6 +403,36 @@ export class PaymentsController {
   @Post()
   record(@Auth() auth: AuthContext, @Body(new ZodPipe(recordPaymentSchema)) body: RecordPayment) {
     return this.payments.record(auth, body);
+  }
+
+  @Post('person/:personId/reactivate')
+  @HttpCode(204)
+  reactivate(
+    @Auth() auth: AuthContext,
+    @Param('personId', new ParseUUIDPipe()) personId: string,
+    @Body(new ZodPipe(reactivateSchema)) body: { reason: string },
+  ) {
+    return this.payments.reactivate(auth, personId, body.reason);
+  }
+
+  @Post('person/:personId/pause')
+  @HttpCode(204)
+  pause(
+    @Auth() auth: AuthContext,
+    @Param('personId', new ParseUUIDPipe()) personId: string,
+    @Body(new ZodPipe(pauseSchema)) body: PauseInput,
+  ) {
+    return this.payments.pause(auth, personId, body);
+  }
+
+  @Post('adjustments/:id/void')
+  @HttpCode(204)
+  voidAdjustment(
+    @Auth() auth: AuthContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(voidPaymentSchema)) body: { reason: string },
+  ) {
+    return this.payments.voidAdjustment(auth.gymId!, id, body.reason);
   }
 
   @Post(':id/void')

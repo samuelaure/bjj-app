@@ -123,7 +123,8 @@
       "already_paid": "Ese periodo ya está pagado (¿doble toque?).",
       "already_voided": "Este pago ya estaba anulado.",
       "no_plan": "Asigna un plan a este alumno antes de cobrarle.",
-      "invalid_method": "Ese método de pago ya no está disponible."
+      "invalid_method": "Ese método de pago ya no está disponible.",
+      "pause_in_past": "La pausa no puede empezar en un mes pasado."
     },
     "settings": {
       "duplicate_name": "Ya existe uno con ese nombre."
@@ -211,7 +212,8 @@
     "paid": "Al día",
     "pending": "Pendiente",
     "overdue": "Atrasado",
-    "no_plan": "Sin plan"
+    "no_plan": "Sin plan",
+    "inactive": "Inactivo"
   },
   "attendance": {
     "title": "Asistencia",
@@ -234,7 +236,7 @@
   },
   "payments": {
     "title": "Pagos",
-    "summary": "{{overdue}} atrasados · {{pending}} pendientes · {{paid}} al día",
+    "summary": "{{overdue}} atrasados · {{pending}} pendientes · {{paid}} al día · {{inactive}} inactivos",
     "filterOverdue": "Atrasados",
     "filterPending": "Pendientes",
     "filterPaid": "Al día",
@@ -268,7 +270,23 @@
     "searchPlaceholder": "Buscar alumno",
     "methodDetails": "Cómo pagar",
     "paidIt": "He realizado el pago",
-    "receiptOptional": "Justificante (opcional en efectivo)"
+    "receiptOptional": "Justificante (opcional en efectivo)",
+    "filterInactive": "Inactivos",
+    "daysLate_one": "{{count}} día de atraso",
+    "daysLate_other": "{{count}} días de atraso",
+    "concept": "Concepto",
+    "periods": "Periodos",
+    "oneOff": "Cobro único de este mes",
+    "waived": "No cobrado: {{reason}}",
+    "paused": "Pausa: {{reason}}",
+    "reactivate": "Reactivar membresía",
+    "reactivateHelp": "El cobro vuelve a empezar hoy. Los meses impagos anteriores quedan como «No cobrado» con el motivo (no se borran).",
+    "reactivateReason": "Motivo",
+    "pause": "Pausar o congelar",
+    "pauseHelp": "Meses completos sin cuota. Se ven en el historial.",
+    "pauseFrom": "Desde el mes",
+    "pauseMonths": "Número de meses",
+    "actions": "Membresía"
   },
   "dashboard": {
     "title": "Resumen",
@@ -295,7 +313,9 @@
     "overdue_one": "{{count}} atrasado · {{amount}}",
     "overdue_other": "{{count}} atrasados · {{amount}}",
     "reports_one": "{{count}} comprobante por revisar",
-    "reports_other": "{{count}} comprobantes por revisar"
+    "reports_other": "{{count}} comprobantes por revisar",
+    "inactive_one": "{{count}} inactivo (más de los días de atraso fijados)",
+    "inactive_other": "{{count}} inactivos (más de los días de atraso fijados)"
   },
   "planPeriod": {
     "1": "mensual",
@@ -334,7 +354,11 @@
     "editMethod": "Editar",
     "classesPerWeek": "Clases por semana (opcional)",
     "classesPerWeekHelp": "Solo informativo por ahora; aún no limita las reservas.",
-    "team": "Equipo"
+    "team": "Equipo",
+    "billing": "Reglas de cobro",
+    "graceDays": "Días de gracia antes de «Atrasado»",
+    "dueSoonDays": "Días de aviso antes del vencimiento («Pendiente»)",
+    "inactiveAfterDays": "Días de atraso para pasar a «Inactivo»"
   },
   "portal": {
     "title": "Mi cuenta",
@@ -404,6 +428,14 @@
     "cash": "Efectivo",
     "bizum": "Bizum",
     "transfer": "Transferencia",
+    "other": "Otro"
+  },
+  "paymentConcept": {
+    "membership": "Cuota",
+    "insurance": "Seguro anual",
+    "registration": "Matrícula",
+    "event": "Evento",
+    "shop": "Tienda",
     "other": "Otro"
   }
 }

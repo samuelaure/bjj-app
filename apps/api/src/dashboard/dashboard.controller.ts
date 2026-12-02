@@ -56,6 +56,7 @@ export class DashboardService {
     const fee = (list: typeof people) => list.reduce((s, p) => s + (p.plan?.feeCents ?? 0), 0);
     const pending = inStatus('pending');
     const overdue = inStatus('overdue');
+    const lapsed = inStatus('inactive');
 
     const weeks = [3, 2, 1, 0].map((w) => {
       const start = addDays(today.date, -7 * w - 6);
@@ -120,6 +121,7 @@ export class DashboardService {
         pendingCents: fee(pending),
         overdue: overdue.length,
         overdueCents: fee(overdue),
+        inactive: lapsed.length,
       },
       reportsPending,
       attendance: { last30Days: recent.length, weeks, classes },

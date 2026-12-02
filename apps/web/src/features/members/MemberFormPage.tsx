@@ -456,7 +456,7 @@ function MemberAccount({ member }: { member: Member }) {
             <li key={p.id} className="flex flex-col gap-1 py-2">
               <div className="flex items-baseline gap-2">
                 <span
-                  className={`flex-1 font-medium ${p.voided ? 'text-slate-400 line-through' : ''}`}
+                  className={`flex-1 font-medium ${p.voided ? 'text-slate-400 line-through' : ''} ${p.kind !== 'payment' ? 'italic' : ''}`}
                 >
                   {t('payments.periodLabel', {
                     count: p.monthsCovered,
@@ -467,7 +467,14 @@ function MemberAccount({ member }: { member: Member }) {
                 <span className="tabular-nums">{formatCents(p.amountCents)}</span>
               </div>
               <span className="text-sm text-slate-500">
-                {t('payments.paidOn', { date: formatDate(p.paidOn) })}
+                {p.kind === 'waiver'
+                  ? t('payments.waived', { reason: p.reason })
+                  : p.kind === 'pause'
+                    ? t('payments.paused', { reason: p.reason })
+                    : t('payments.paidOn', { date: formatDate(p.paidOn) })}
+                {p.kind === 'payment' &&
+                  p.concept !== 'membership' &&
+                  ` · ${t(`paymentConcept.${p.concept}`)}`}
                 {p.methodName && ` · ${p.methodName}`}
               </span>
               {p.voided ? (
@@ -476,6 +483,11 @@ function MemberAccount({ member }: { member: Member }) {
                 </span>
               ) : voiding === p.id ? (
                 <VoidForm
+                  path={
+                    p.kind === 'payment'
+                      ? `/payments/${p.id}/void`
+                      : `/payments/adjustments/${p.id}/void`
+                  }
                   payment={p}
                   onDone={async () => {
                     setVoiding(null);
@@ -496,6 +508,8 @@ function MemberAccount({ member }: { member: Member }) {
         </ul>
         <ErrorMessage error={history.error} />
       </Card>
+
+      {member.planId && <MembershipActions member={member} />}
 
       <Card>
         <h2 className="font-medium">{t('members.portal')}</h2>
@@ -559,5 +573,111 @@ function MemberAccount({ member }: { member: Member }) {
       </button>
       <ErrorMessage error={archive.error} />
     </div>
+  );
+}
+
+/** Reactivate (billing restarts today, earlier unpaid months "not charged") and pause. */
+function MembershipActions({ member }: { member: Member }) {
+  const { t } = useTranslation();
+  const refresh = useRefreshPayments();
+  const [open, setOpen] = useState<'reactivate' | 'pause' | null>(null);
+  const [reason, setReason] = useState('');
+  const thisMonth = new Date().toISOString().slice(0, 7);
+  const [from, setFrom] = useState(thisMonth);
+  const [months, setMonths] = useState(1);
+  const act = useMutation({
+    mutationFn: () =>
+      open === 'reactivate'
+        ? api<void>(`/payments/person/${member.id}/reactivate`, {
+            method: 'POST',
+            body: { reason },
+          })
+        : api<void>(`/payments/person/${member.id}/pause`, {
+            method: 'POST',
+            body: { from, months, reason },
+          }),
+    onSuccess: async () => {
+      setOpen(null);
+      setReason('');
+      await refresh();
+    },
+  });
+  return (
+    <Card>
+      <h2 className="font-medium">{t('payments.actions')}</h2>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          aria-pressed={open === 'reactivate'}
+          className="btn-secondary text-sm"
+          onClick={() => setOpen(open === 'reactivate' ? null : 'reactivate')}
+        >
+          {t('payments.reactivate')}
+        </button>
+        <button
+          type="button"
+          aria-pressed={open === 'pause'}
+          className="btn-secondary text-sm"
+          onClick={() => setOpen(open === 'pause' ? null : 'pause')}
+        >
+          {t('payments.pause')}
+        </button>
+      </div>
+      {open && (
+        <form
+          className="flex flex-col gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            act.mutate();
+          }}
+        >
+          <p className="text-sm text-slate-600">
+            {open === 'reactivate' ? t('payments.reactivateHelp') : t('payments.pauseHelp')}
+          </p>
+          {open === 'pause' && (
+            <div className="grid grid-cols-2 gap-2">
+              <Field id="pa-from" label={t('payments.pauseFrom')}>
+                <input
+                  id="pa-from"
+                  className="field"
+                  type="month"
+                  min={thisMonth}
+                  required
+                  value={from}
+                  onChange={(e) => setFrom(e.target.value)}
+                />
+              </Field>
+              <Field id="pa-months" label={t('payments.pauseMonths')}>
+                <select
+                  id="pa-months"
+                  className="field"
+                  value={months}
+                  onChange={(e) => setMonths(Number(e.target.value))}
+                >
+                  {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          )}
+          <Field id="pa-reason" label={t('payments.reactivateReason')}>
+            <input
+              id="pa-reason"
+              className="field"
+              required
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </Field>
+          <button className="btn-primary" disabled={act.isPending}>
+            {t('actions.confirm')}
+          </button>
+          <ErrorMessage error={act.error} />
+        </form>
+      )}
+    </Card>
   );
 }

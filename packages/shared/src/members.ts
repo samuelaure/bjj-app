@@ -96,7 +96,7 @@ export type MemberInputParsed = z.output<typeof memberInputSchema>;
  * paid: covered until the next due date, which is more than 7 days away. pending: falls due
  * within 7 days (or today). overdue: the due date has passed unpaid. no_plan: nothing to owe.
  */
-export const paymentStatusSchema = z.enum(['paid', 'pending', 'overdue', 'no_plan']);
+export const paymentStatusSchema = z.enum(['paid', 'pending', 'overdue', 'inactive', 'no_plan']);
 export type PaymentStatus = z.infer<typeof paymentStatusSchema>;
 
 export type Guardian = {
@@ -125,6 +125,8 @@ export type Member = {
   paymentStatus: PaymentStatus;
   /** YYYY-MM-DD the next unpaid period falls due; null without a plan. */
   nextDue: string | null;
+  /** Days past the due date (0 when not late). */
+  daysLate: number;
   archived: boolean;
   isDemo: boolean;
   /** Whether a portal login is linked (to the member, or for a kid to the guardian). */
@@ -200,11 +202,25 @@ export const paymentMethodInputSchema = z.object({
 export type PaymentMethodInput = z.input<typeof paymentMethodInputSchema>;
 
 /** Values the gym enters itself (never in the repository): its name and the yearly insurance. */
-export type GymSettings = { name: string; insuranceCents: number | null };
-export const gymSettingsSchema = z.object({
-  name: z.string().trim().min(1).max(120),
-  insuranceCents: z.number().int().min(0).max(1_000_000).nullable(),
-});
+export type GymSettings = {
+  name: string;
+  insuranceCents: number | null;
+  /** Days after the due date before "pending" turns "overdue". */
+  graceDays: number;
+  /** Days before the due date from which a member shows as "pending". */
+  dueSoonDays: number;
+  /** Days past due after which a member is "inactive". */
+  inactiveAfterDays: number;
+};
+export const gymSettingsSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120),
+    insuranceCents: z.number().int().min(0).max(1_000_000).nullable(),
+    graceDays: z.number().int().min(0).max(60),
+    dueSoonDays: z.number().int().min(0).max(60),
+    inactiveAfterDays: z.number().int().min(1).max(365),
+  })
+  .refine((g) => g.inactiveAfterDays > g.graceDays, { path: ['inactiveAfterDays'] });
 
 /** A member (or guardian) editing their own contact details from the portal. */
 export const profileSchema = z.object({
