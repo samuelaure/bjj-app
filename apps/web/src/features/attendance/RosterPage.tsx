@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
-import type { ClassRoster } from '@bjj/shared';
+import type { ClassRoster, ScanResult } from '@bjj/shared';
+import { QrScanner } from '../../components/QrScanner';
 import { BeltBadge } from '../../components/BeltBadge';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { api } from '../../lib/api';
@@ -49,6 +50,22 @@ export function RosterPage() {
     },
   });
 
+  const [scanning, setScanning] = useState(false);
+  const [scanMsg, setScanMsg] = useState<string | null>(null);
+  const scan = useMutation({
+    mutationFn: (token: string) =>
+      api<ScanResult>(`/classes/${scheduleId}/scan`, { method: 'POST', body: { date, token } }),
+    onSuccess: (r) => {
+      const name = `${r.firstName} ${r.lastName}`;
+      setScanMsg(
+        r.already ? t('attendance.alreadyScanned', { name }) : t('attendance.scanned', { name }),
+      );
+      void qc.invalidateQueries({ queryKey: key });
+      void qc.invalidateQueries({ queryKey: ['classes', 'today'] });
+    },
+    onError: () => setScanMsg(null),
+  });
+
   const entries = useMemo(
     () => (roster.data?.entries ?? []).filter((e) => matches(query, e.firstName, e.lastName)),
     [roster.data, query],
@@ -85,7 +102,29 @@ export function RosterPage() {
         />
       </div>
 
-      <p className="text-sm text-slate-500">{t('attendance.tapHelp')}</p>
+      <div className="flex items-center gap-2">
+        <p className="flex-1 text-sm text-slate-500">{t('attendance.tapHelp')}</p>
+        {!scanning && (
+          <button type="button" className="btn-primary text-sm" onClick={() => setScanning(true)}>
+            {t('attendance.scan')}
+          </button>
+        )}
+      </div>
+      {scanning && (
+        <QrScanner
+          onCode={(text) => scan.mutate(text.trim())}
+          onClose={() => {
+            setScanning(false);
+            setScanMsg(null);
+          }}
+        />
+      )}
+      {scanMsg && (
+        <p className="rounded-lg bg-emerald-50 p-2 text-sm font-medium text-emerald-800">
+          {scanMsg}
+        </p>
+      )}
+      <ErrorMessage error={scan.error} />
       <ErrorMessage error={roster.error ?? mark.error} />
       {roster.data && roster.data.entries.length === 0 && (
         <p className="py-8 text-center text-slate-500">{t('attendance.noMembers')}</p>
@@ -120,11 +159,15 @@ export function RosterPage() {
                 <span className="block truncate font-medium">
                   {e.firstName} {e.lastName}
                 </span>
-                {(e.source === 'qr' || (e.intends && !e.present)) && (
+                {(e.source === 'qr' || e.source === 'scan' || (e.intends && !e.present)) && (
                   <span
-                    className={`text-xs font-medium ${e.source === 'qr' ? 'text-emerald-700' : 'text-sky-700'}`}
+                    className={`text-xs font-medium ${e.source ? 'text-emerald-700' : 'text-sky-700'}`}
                   >
-                    {e.source === 'qr' ? t('attendance.viaQr') : t('attendance.intends')}
+                    {e.source === 'qr'
+                      ? t('attendance.viaQr')
+                      : e.source === 'scan'
+                        ? t('attendance.viaScan')
+                        : t('attendance.intends')}
                   </span>
                 )}
               </span>

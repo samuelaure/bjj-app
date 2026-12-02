@@ -8,12 +8,16 @@ import {
   Module,
   Param,
   ParseUUIDPipe,
+  Post,
   Put,
   Query,
 } from '@nestjs/common';
 import {
   isoDateSchema,
   markAttendanceSchema,
+  scanAttendanceSchema,
+  type ScanAttendance,
+  type ScanResult,
   type Belt,
   type ClassAudience,
   type ClassRoster,
@@ -92,7 +96,7 @@ export class ClassesService {
         select: { personId: true },
       }),
     ]);
-    const present = new Map(marks.map((m) => [m.personId, m.source as 'desk' | 'qr']));
+    const present = new Map(marks.map((m) => [m.personId, m.source as 'desk' | 'qr' | 'scan']));
     const intends = new Set(intents.map((i) => i.personId));
     return {
       session: toSession(schedule, date, present.size),
@@ -152,6 +156,51 @@ export class ClassesService {
     });
   }
 
+  /**
+   * The instructor scanned a member's personal QR from inside a class. Same record as a tap or a
+   * reception scan (one per member, class and date); scanning twice just says "already here".
+   */
+  async scan(auth: AuthContext, scheduleId: string, input: ScanAttendance): Promise<ScanResult> {
+    const gymId = auth.gymId!;
+    const today = await this.today(gymId);
+    this.assertNotFuture(input.date, today.date);
+    const schedule = await this.findSchedule(gymId, scheduleId, input.date);
+    const tx = this.db.tx;
+    const person = await tx.person.findFirst({
+      where: { gymId, checkinToken: input.token, kind: { in: ['adult', 'kid'] }, archivedAt: null },
+    });
+    if (!person) throw new ApiError(HttpStatus.NOT_FOUND, 'classes.unknown_code');
+    if (!KINDS_FOR[schedule.audience as ClassAudience].includes(person.kind as MemberKind)) {
+      throw new ApiError(HttpStatus.BAD_REQUEST, 'schedule.wrong_audience');
+    }
+    const classDate = toDbDate(input.date);
+    const key = { scheduleId_personId_classDate: { scheduleId, personId: person.id, classDate } };
+    const existing = await tx.attendance.findUnique({ where: key });
+    if (existing?.present) {
+      return { firstName: person.firstName, lastName: person.lastName, already: true };
+    }
+    const row = await tx.attendance.upsert({
+      where: key,
+      create: {
+        gymId,
+        scheduleId,
+        personId: person.id,
+        classDate,
+        present: true,
+        source: 'scan',
+        markedBy: auth.userId,
+      },
+      update: { present: true, source: 'scan', markedBy: auth.userId },
+    });
+    await this.audit.record({
+      entity: 'attendance',
+      entityId: row.id,
+      action: 'scan',
+      after: { scheduleId, personId: person.id, date: input.date },
+    });
+    return { firstName: person.firstName, lastName: person.lastName, already: false };
+  }
+
   private async today(gymId: string) {
     const gym = await this.db.tx.gym.findUniqueOrThrow({ where: { id: gymId } });
     return gymDay(gym.timezone);
@@ -201,6 +250,16 @@ export class ClassesController {
     @Query('date', new ZodPipe(isoDateSchema)) date: string,
   ) {
     return this.classes.roster(auth.gymId!, scheduleId, date);
+  }
+
+  @Post(':scheduleId/scan')
+  @HttpCode(200)
+  scan(
+    @Auth() auth: AuthContext,
+    @Param('scheduleId', new ParseUUIDPipe()) scheduleId: string,
+    @Body(new ZodPipe(scanAttendanceSchema)) body: ScanAttendance,
+  ) {
+    return this.classes.scan(auth, scheduleId, body);
   }
 
   @Put(':scheduleId/attendance/:personId')

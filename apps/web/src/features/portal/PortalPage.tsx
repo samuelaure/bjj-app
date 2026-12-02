@@ -10,7 +10,10 @@ import type {
   ProfileInput,
   ReportRow,
 } from '@bjj/shared';
+import { useNavigate } from 'react-router';
 import { BeltBadge } from '../../components/BeltBadge';
+import { QrCode } from '../../components/QrCode';
+import { QrScanner } from '../../components/QrScanner';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { api } from '../../lib/api';
 import { formatCents, formatDate, formatMonth } from '../../lib/format';
@@ -30,6 +33,7 @@ export function PortalPage() {
       <h1 className="text-2xl font-semibold">{t('portal.title')}</h1>
       <ErrorMessage error={view.error} />
       {view.data?.people.length === 0 && <p className="text-slate-600">{t('portal.none')}</p>}
+      {view.data && view.data.people.length > 0 && <ScanEntry />}
       {view.data?.people.map((p) => (
         <PersonCard key={p.personId} person={p} methods={view.data.methods} />
       ))}
@@ -87,6 +91,13 @@ function PersonCard({
         </div>
       </dl>
       {p.feeCents === null && <p className="text-sm text-slate-500">{t('portal.noPlanHint')}</p>}
+      <details className="rounded-lg bg-slate-50 p-3">
+        <summary className="cursor-pointer font-medium">{t('portal.myQr')}</summary>
+        <div className="flex flex-col items-center gap-2 pt-3">
+          <QrCode value={p.checkinToken} />
+          <p className="text-center text-sm text-slate-500">{t('portal.myQrHelp')}</p>
+        </div>
+      </details>
 
       {reporting ? (
         <ReportForm person={p} methods={methods} onDone={() => setReporting(false)} />
@@ -406,5 +417,42 @@ function ProfileCard() {
         <ErrorMessage error={change.error} />
       </form>
     </div>
+  );
+}
+
+/**
+ * "Scan entry": reads the reception QR (a URL ending in /checkin?code=…) and opens the check-in
+ * page, which marks attendance in the class running now. Same record as the other two ways.
+ */
+function ScanEntry() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [wrong, setWrong] = useState(false);
+  return open ? (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm text-slate-600">{t('portal.scanEntryHelp')}</p>
+      <QrScanner
+        onCode={(text) => {
+          let code: string | null = null;
+          try {
+            const url = new URL(text);
+            if (url.origin === window.location.origin && url.pathname === '/checkin') {
+              code = url.searchParams.get('code');
+            }
+          } catch {
+            code = null;
+          }
+          if (code) void navigate(`/checkin?code=${encodeURIComponent(code)}`);
+          else setWrong(true);
+        }}
+        onClose={() => setOpen(false)}
+      />
+      {wrong && <p className="text-sm text-red-700">{t('portal.notEntryQr')}</p>}
+    </div>
+  ) : (
+    <button type="button" className="btn-primary" onClick={() => setOpen(true)}>
+      {t('portal.scanEntry')}
+    </button>
   );
 }

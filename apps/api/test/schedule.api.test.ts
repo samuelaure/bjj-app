@@ -168,3 +168,42 @@ describe('timetable editor', () => {
     await c.post('/api/timetable').send(body).expect(403);
   });
 });
+
+describe('instructor scans the personal QR', () => {
+  it('marks the member present once, as a scan, and refuses codes from elsewhere', async () => {
+    const token = (
+      await owner.query<{ checkin_token: string }>(
+        `SELECT checkin_token FROM person WHERE id = $1`,
+        [lucia],
+      )
+    ).rows[0]!.checkin_token;
+    const c = await loginAs(app, 'coach@a.test');
+    // Start clean: the QR-check-in test above already marked her present.
+    await c
+      .put(`/api/classes/${runningNow}/attendance/${lucia}`)
+      .send({ date: today.date, present: false })
+      .expect(204);
+    const first = await c
+      .post(`/api/classes/${runningNow}/scan`)
+      .send({ date: today.date, token })
+      .expect(200);
+    expect(first.body).toMatchObject({ firstName: 'Lucía', already: false });
+    const again = await c
+      .post(`/api/classes/${runningNow}/scan`)
+      .send({ date: today.date, token })
+      .expect(200);
+    expect(again.body.already).toBe(true);
+    const roster = (await c.get(`/api/classes/${runningNow}/roster?date=${today.date}`).expect(200))
+      .body as ClassRoster;
+    expect(roster.entries.find((e) => e.personId === lucia)).toMatchObject({
+      present: true,
+      source: 'scan',
+    });
+    await c
+      .post(`/api/classes/${runningNow}/scan`)
+      .send({ date: today.date, token: 'f'.repeat(32) })
+      .expect(404);
+    const m = await loginAs(app, 'lucia@a.test');
+    await m.post(`/api/classes/${runningNow}/scan`).send({ date: today.date, token }).expect(403);
+  });
+});

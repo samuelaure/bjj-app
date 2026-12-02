@@ -257,6 +257,7 @@ function toMember(r: PersonRow, billing: Billing): Member {
     archived: r.archivedAt !== null,
     isDemo: r.isDemo,
     hasPortal: (r.userId ?? r.guardian?.userId ?? null) !== null,
+    checkinToken: r.checkinToken,
   };
 }
 

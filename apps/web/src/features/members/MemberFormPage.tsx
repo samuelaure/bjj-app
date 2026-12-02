@@ -15,6 +15,7 @@ import {
   type Plan,
 } from '@bjj/shared';
 import { BeltBadge } from '../../components/BeltBadge';
+import { QrCode } from '../../components/QrCode';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { api } from '../../lib/api';
 import { formatCents, formatDate, formatMonth } from '../../lib/format';
@@ -510,6 +511,19 @@ function MemberAccount({ member }: { member: Member }) {
       </Card>
 
       {member.planId && <MembershipActions member={member} />}
+
+      <Card>
+        <h2 className="font-medium">{t('members.qr')}</h2>
+        <div className="flex flex-col items-center gap-2">
+          <QrCode value={member.checkinToken} />
+          <p className="text-sm font-medium">
+            {member.firstName} {member.lastName}
+          </p>
+          <button type="button" className="btn-secondary" onClick={() => window.print()}>
+            {t('members.printQr')}
+          </button>
+        </div>
+      </Card>
 
       <Card>
         <h2 className="font-medium">{t('members.portal')}</h2>
