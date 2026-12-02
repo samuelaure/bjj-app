@@ -69,7 +69,11 @@
     "newLink": "Nuevo enlace de contraseña",
     "linkTitle": "Enlace para elegir contraseña",
     "linkHelp": "Envíaselo a esta persona. Sirve una sola vez y caduca en 72 horas.",
-    "linkNone": "Esta persona ya tiene cuenta en otro gimnasio: puede entrar con su contraseña de siempre."
+    "linkNone": "Esta persona ya tiene cuenta en otro gimnasio: puede entrar con su contraseña de siempre.",
+    "edit": "Editar",
+    "remove": "Dar de baja del equipo",
+    "removeConfirm": "Dejará de poder entrar en el gimnasio. Su historial se conserva. ¿Dar de baja?",
+    "rolesRequired": "Elige al menos una función."
   },
   "platform": {
     "title": "Gimnasios",
@@ -97,17 +101,20 @@
       "no_gym": "Tu cuenta no está vinculada a ningún gimnasio.",
       "not_in_gym": "No perteneces a ese gimnasio.",
       "invalid_link": "El enlace no es válido o ha caducado. Pide uno nuevo.",
-      "bad_origin": "Petición no permitida."
+      "bad_origin": "Petición no permitida.",
+      "wrong_password": "La contraseña actual no es correcta."
     },
     "staff": {
       "cannot_demote_self": "No puedes quitarte a ti mismo la función de administración.",
-      "password_link_not_allowed": "Esta persona también pertenece a otro gimnasio; debe restablecer su contraseña por su cuenta."
+      "password_link_not_allowed": "Esta persona también pertenece a otro gimnasio; debe restablecer su contraseña por su cuenta.",
+      "not_editable": "Esta persona también pertenece a otro gimnasio; su nombre no se puede cambiar desde aquí."
     },
     "platform": {
       "slug_taken": "Ese identificador ya está en uso."
     },
     "members": {
-      "invalid_plan": "Ese plan ya no existe. Elige otro."
+      "invalid_plan": "Ese plan ya no existe. Elige otro.",
+      "login_not_editable": "Esta cuenta también pertenece a otro gimnasio; su correo de acceso no se puede cambiar desde aquí."
     },
     "classes": {
       "future_date": "No se puede pasar lista de un día futuro."
@@ -221,7 +228,7 @@
       "all": "Todos"
     },
     "viaQr": "Confirmó con QR",
-    "intends": "Avisó que venía",
+    "intends": "Reservó",
     "weekLink": "Horario semanal",
     "qrLink": "QR de entrada"
   },
@@ -257,7 +264,11 @@
     "viewReceipt": "Ver comprobante",
     "approve": "Aprobar",
     "reject": "Rechazar",
-    "rejectReason": "Motivo del rechazo"
+    "rejectReason": "Motivo del rechazo",
+    "searchPlaceholder": "Buscar alumno",
+    "methodDetails": "Cómo pagar",
+    "paidIt": "He realizado el pago",
+    "receiptOptional": "Justificante (opcional en efectivo)"
   },
   "dashboard": {
     "title": "Resumen",
@@ -313,7 +324,17 @@
     "demoDelete": "Eliminar datos de prueba",
     "demoConfirm": "Esto no se puede deshacer desde la app. ¿Eliminar los datos de prueba?",
     "demoConfirmYes": "Sí, eliminar",
-    "demoDone": "Eliminados: {{people}} personas, {{payments}} pagos, {{attendance}} asistencias y {{logins}} accesos de prueba."
+    "demoDone": "Eliminados: {{people}} personas, {{payments}} pagos, {{attendance}} asistencias y {{logins}} accesos de prueba.",
+    "gym": "Datos del gimnasio",
+    "gymName": "Nombre del gimnasio",
+    "insurance": "Seguro anual (€)",
+    "insuranceHelp": "Déjalo vacío si no hay seguro.",
+    "saved": "Guardado.",
+    "methodKind": "Tipo",
+    "editMethod": "Editar",
+    "classesPerWeek": "Clases por semana (opcional)",
+    "classesPerWeekHelp": "Solo informativo por ahora; aún no limita las reservas.",
+    "team": "Equipo"
   },
   "portal": {
     "title": "Mi cuenta",
@@ -321,7 +342,7 @@
     "plan": "Plan",
     "nextDue": "Próximo pago",
     "report": "Avisar de un pago",
-    "reportHelp": "Elige cómo pagaste y adjunta el justificante (foto o PDF). Recepción lo revisará.",
+    "reportHelp": "Elige cómo pagaste. Si no es en efectivo, adjunta el justificante (foto o PDF).",
     "file": "Justificante",
     "note": "Nota (opcional)",
     "send": "Enviar",
@@ -331,16 +352,25 @@
       "pending": "En revisión",
       "approved": "Aprobado",
       "rejected": "Rechazado"
-    }
+    },
+    "belt": "Cinturón",
+    "profile": "Mis datos",
+    "editProfile": "Editar mis datos",
+    "password": "Cambiar contraseña",
+    "currentPassword": "Contraseña actual",
+    "newPassword": "Contraseña nueva (mínimo 12 caracteres)",
+    "passwordChanged": "Contraseña cambiada.",
+    "noPlanHint": "Aún no tienes un plan asignado: pregunta en recepción. Puedes avisar de un pago igualmente."
   },
   "schedule": {
     "title": "Horario",
     "today": "Hoy",
-    "going": "Voy",
-    "notGoing": "Avisar que voy",
-    "goingFor": "{{name}} va",
+    "going": "Reservada",
+    "notGoing": "Reservar clase",
+    "goingFor": "{{name}}: reservada",
     "noClasses": "Sin clases.",
-    "help": "«Avisar que voy» solo es un aviso para el profesor; la asistencia se confirma al llegar."
+    "help": "«Reservar clase» avisa al profesor de que vas; la asistencia se confirma al llegar.",
+    "bookFor": "Reservar para {{name}}"
   },
   "checkin": {
     "displayTitle": "Escanea para confirmar tu asistencia",
@@ -351,5 +381,29 @@
     "who": "¿Quién entra?",
     "missing": "Falta el código. Escanea el QR de recepción.",
     "home": "Ir a mi cuenta"
+  },
+  "sort": {
+    "label": "Ordenar",
+    "nameAsc": "Nombre (A–Z)",
+    "nameDesc": "Nombre (Z–A)",
+    "beltDesc": "Cinturón (mayor primero)",
+    "beltAsc": "Cinturón (menor primero)",
+    "status": "Estado de pago"
+  },
+  "methodDetail": {
+    "phone": "Teléfono",
+    "iban": "IBAN",
+    "holder": "Titular",
+    "reference": "Concepto sugerido",
+    "contact": "A quién entregarlo",
+    "extraLabel": "Campo",
+    "extraValue": "Valor",
+    "addExtra": "Añadir campo"
+  },
+  "methodKind": {
+    "cash": "Efectivo",
+    "bizum": "Bizum",
+    "transfer": "Transferencia",
+    "other": "Otro"
   }
 }

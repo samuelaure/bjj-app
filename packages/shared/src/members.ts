@@ -182,7 +182,7 @@ export const methodDetailsSchema = z.object({
     .optional()
     .default([]),
 });
-export type MethodDetails = z.output<typeof methodDetailsSchema>;
+export type MethodDetails = Partial<z.output<typeof methodDetailsSchema>>;
 
 export type PaymentMethod = {
   id: string;

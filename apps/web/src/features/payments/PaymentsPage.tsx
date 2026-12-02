@@ -11,7 +11,9 @@ import type {
 } from '@bjj/shared';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { api } from '../../lib/api';
-import { formatCents, formatDate, formatMonth } from '../../lib/format';
+import { formatCents, formatDate, formatMonth, matches, sortPeople } from '../../lib/format';
+import { SORT_LABEL, useSort } from '../../components/SortSelect';
+import { SORT_KEYS } from '../../lib/format';
 import { MEMBERS_KEY, STATUS_DOT } from '../members/MembersPage';
 
 type Filter = 'overdue' | 'pending' | 'paid' | 'all';
@@ -45,6 +47,10 @@ export function PaymentsPage() {
     queryFn: () => api<DeskStatus>('/payments'),
   });
   const [filter, setFilter] = useState<Filter>('all');
+  const [query, setQuery] = useState('');
+  // Default keeps the desk's order (overdue first); name/belt sorts are on request.
+  const [sort, setSort] = useSort('payments', 'name-asc');
+  const [byStatus, setByStatus] = useState(true);
   const [open, setOpen] = useState<string | null>(null);
   const refresh = useRefreshPayments();
   const done = async () => {
@@ -54,7 +60,10 @@ export function PaymentsPage() {
 
   const entries = desk.data?.entries ?? [];
   const count = (s: Filter) => entries.filter((e) => e.status === s).length;
-  const visible = entries.filter((e) => (filter === 'all' ? true : e.status === filter));
+  const filtered = entries.filter(
+    (e) => (filter === 'all' || e.status === filter) && matches(query, e.firstName, e.lastName),
+  );
+  const visible = byStatus ? filtered : sortPeople(filtered, sort);
   const filters: Array<[Filter, string]> = [
     ['all', t('payments.filterAll')],
     ['overdue', t('payments.filterOverdue')],
@@ -76,6 +85,35 @@ export function PaymentsPage() {
             })}
           </p>
         )}
+        <input
+          type="search"
+          className="field"
+          placeholder={t('payments.searchPlaceholder')}
+          aria-label={t('actions.search')}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <div className="flex items-center gap-2">
+          <select
+            aria-label={t('sort.label')}
+            className="field min-h-9 w-auto py-1 text-sm"
+            value={byStatus ? 'status' : sort}
+            onChange={(e) => {
+              if (e.target.value === 'status') setByStatus(true);
+              else {
+                setByStatus(false);
+                setSort(e.target.value as typeof sort);
+              }
+            }}
+          >
+            <option value="status">{t('sort.status')}</option>
+            {SORT_KEYS.map((k) => (
+              <option key={k} value={k}>
+                {t(`sort.${SORT_LABEL[k]}`)}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="flex gap-2 overflow-x-auto">
           {filters.map(([value, label]) => (
             <button

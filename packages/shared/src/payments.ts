@@ -31,6 +31,8 @@ export type DeskEntry = {
   firstName: string;
   lastName: string;
   kind: MemberKind;
+  belt: Belt;
+  stripes: number;
   planName: string | null;
   feeCents: number | null;
   periodMonths: number | null;
