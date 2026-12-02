@@ -146,7 +146,13 @@ export class SettingsService {
 
   async gym(gymId: string): Promise<GymSettings> {
     const g = await this.db.tx.gym.findUniqueOrThrow({ where: { id: gymId } });
-    return { name: g.name, insuranceCents: g.insuranceCents };
+    return {
+      name: g.name,
+      insuranceCents: g.insuranceCents,
+      graceDays: g.graceDays,
+      dueSoonDays: g.dueSoonDays,
+      inactiveAfterDays: g.inactiveAfterDays,
+    };
   }
 
   async saveGym(gymId: string, body: GymSettings): Promise<GymSettings> {

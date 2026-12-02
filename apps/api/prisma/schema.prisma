@@ -52,6 +52,10 @@ model Gym {
   dropoutThresholdPct Int       @default(50) @map("dropout_threshold_pct") @db.SmallInt
   /// Yearly insurance, entered by the gym in Settings. Null until set.
   insuranceCents      Int?      @map("insurance_cents")
+  /// Billing rules (Settings). Defaults agreed with the gym on 2026-12-02.
+  graceDays           Int       @default(5) @map("grace_days") @db.SmallInt
+  dueSoonDays         Int       @default(7) @map("due_soon_days") @db.SmallInt
+  inactiveAfterDays   Int       @default(60) @map("inactive_after_days") @db.SmallInt
   status              GymStatus @default(active)
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz
@@ -64,6 +68,7 @@ model Gym {
   classes        ClassSchedule[]
   paymentMethods PaymentMethod[]
   checkinCodes   CheckinCode[]
+  adjustments    MembershipAdjustment[]
 
   @@map("gym")
 }
@@ -252,17 +257,18 @@ model Person {
   createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz
   updatedAt  DateTime   @updatedAt @map("updated_at") @db.Timestamptz
 
-  gym        Gym             @relation(fields: [gymId], references: [id])
+  gym         Gym                    @relation(fields: [gymId], references: [id])
   /// Composite: the plan and the guardian must belong to the person's own gym (enforced by the FK,
   /// not only by RLS hiding other gyms' rows).
-  plan       MembershipPlan? @relation(fields: [gymId, planId], references: [gymId, id], map: "person_plan_same_gym")
-  guardian   Person?         @relation("Guardian", fields: [gymId, guardianId], references: [gymId, id], map: "person_guardian_same_gym")
-  wards      Person[]        @relation("Guardian")
-  user       UserAccount?    @relation(fields: [userId], references: [id])
-  attendance Attendance[]
-  payments   Payment[]
-  reports    PaymentReport[]
-  intents    ClassIntent[]
+  plan        MembershipPlan?        @relation(fields: [gymId, planId], references: [gymId, id], map: "person_plan_same_gym")
+  guardian    Person?                @relation("Guardian", fields: [gymId, guardianId], references: [gymId, id], map: "person_guardian_same_gym")
+  wards       Person[]               @relation("Guardian")
+  user        UserAccount?           @relation(fields: [userId], references: [id])
+  attendance  Attendance[]
+  payments    Payment[]
+  reports     PaymentReport[]
+  intents     ClassIntent[]
+  adjustments MembershipAdjustment[]
 
   @@unique([gymId, id])
   @@unique([gymId, userId])
@@ -341,6 +347,12 @@ model Payment {
   voidedAt      DateTime? @map("voided_at") @db.Timestamptz
   voidReason    String?   @map("void_reason")
   monthsCovered Int       @default(1) @map("months_covered") @db.SmallInt
+  /// membership (counts toward billing), insurance, registration, event, shop, other.
+  concept       String    @default("membership")
+  /// Who recorded it: desk (staff), portal (an approved member report) or, one day, gateway.
+  source        String    @default("desk")
+  /// A future gateway's transaction id. Always null today: there is no gateway (decided 2026-12-02).
+  externalRef   String?   @map("external_ref")
   /// How it was paid (cash, Bizum, transfer…). Recorded only: the app never moves money.
   methodId      String?   @map("method_id") @db.Uuid
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
@@ -462,4 +474,28 @@ model CheckinCode {
 
   @@index([gymId, createdAt])
   @@map("checkin_code")
+}
+
+/// Months a member owes nothing for without having paid: "waiver" (not charged — e.g. the unpaid
+/// months skipped when a membership is reactivated) or "pause" (a freeze). Kept forever and shown
+/// in the history; a mistake is voided with a reason, never deleted.
+model MembershipAdjustment {
+  id         String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId      String    @map("gym_id") @db.Uuid
+  personId   String    @map("person_id") @db.Uuid
+  kind       String
+  /// First day of the first month covered.
+  period     DateTime  @db.Date
+  months     Int       @db.SmallInt
+  reason     String
+  createdBy  String    @map("created_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  voidedAt   DateTime? @map("voided_at") @db.Timestamptz
+  voidReason String?   @map("void_reason")
+
+  gym    Gym    @relation(fields: [gymId], references: [id])
+  person Person @relation(fields: [gymId, personId], references: [gymId, id], map: "membership_adjustment_person_same_gym")
+
+  @@index([personId])
+  @@map("membership_adjustment")
 }

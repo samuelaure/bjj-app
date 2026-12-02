@@ -1,21 +1,51 @@
 import { z } from 'zod';
+import { monthSchema } from './classes.js';
 import type { Belt, MemberKind, PaymentMethod, PaymentStatus } from './members.js';
 
 /**
  * The desk records what was paid and how; the server decides which period it covers (the first
  * unpaid one, for the plan's length), so two people at the desk can't book different months.
  */
+export const PAYMENT_CONCEPTS = [
+  'membership',
+  'insurance',
+  'registration',
+  'event',
+  'shop',
+  'other',
+] as const;
+export type PaymentConcept = (typeof PAYMENT_CONCEPTS)[number];
+
 export const recordPaymentSchema = z.object({
   personId: z.uuid(),
   methodId: z.uuid(),
   amountCents: z.number().int().min(0).max(1_000_000),
+  /** What is paid. Only "membership" covers periods; the rest are one-off charges. */
+  concept: z.enum(PAYMENT_CONCEPTS).optional().default('membership'),
+  /** Membership only: how many plan periods this payment covers, from the next unpaid one. */
+  periods: z.number().int().min(1).max(12).optional().default(1),
 });
-export type RecordPayment = z.infer<typeof recordPaymentSchema>;
+export type RecordPayment = z.input<typeof recordPaymentSchema>;
+
+/** Restart billing today; the unpaid months before are recorded as "not charged". */
+export const reactivateSchema = z.object({ reason: z.string().trim().min(1).max(200) });
+/** Freeze a membership for whole months: they owe nothing. */
+export const pauseSchema = z.object({
+  from: monthSchema,
+  months: z.number().int().min(1).max(12),
+  reason: z.string().trim().min(1).max(200),
+});
+export type PauseInput = z.infer<typeof pauseSchema>;
 
 export const voidPaymentSchema = z.object({ reason: z.string().trim().min(1).max(200) });
 
 export type PaymentRow = {
   id: string;
+  /** payment; or a "not charged" waiver / pause (amount 0, never counts as paid money). */
+  kind: 'payment' | 'waiver' | 'pause';
+  concept: PaymentConcept;
+  /** Why it was not charged / paused. */
+  reason: string | null;
   /** YYYY-MM: first month covered. */
   month: string;
   monthsCovered: number;
@@ -38,6 +68,7 @@ export type DeskEntry = {
   periodMonths: number | null;
   status: PaymentStatus;
   nextDue: string | null;
+  daysLate: number;
   lastPayment: PaymentRow | null;
   isDemo: boolean;
 };

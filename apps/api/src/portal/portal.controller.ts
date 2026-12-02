@@ -260,11 +260,21 @@ export class PortalService {
     const report = await tx.paymentReport.findFirst({ where: { id, gymId: auth.gymId! } });
     if (!report) throw notFound();
     if (report.status !== 'pending') throw conflict('portal.already_reviewed');
-    const payment = await this.payments.recordFor(auth.gymId!, auth.userId, {
-      personId: report.personId,
-      methodId: report.methodId,
-      amountCents: report.amountCents,
+    // A report from a member without a plan is a one-off ("other") until a plan exists.
+    const person = await tx.person.findFirst({
+      where: { id: report.personId, gymId: auth.gymId! },
     });
+    const payment = await this.payments.recordFor(
+      auth.gymId!,
+      auth.userId,
+      {
+        personId: report.personId,
+        methodId: report.methodId,
+        amountCents: report.amountCents,
+        concept: person?.planId ? 'membership' : 'other',
+      },
+      'portal',
+    );
     await tx.paymentReport.update({
       where: { id },
       data: {

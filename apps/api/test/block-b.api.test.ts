@@ -1,0 +1,154 @@
+import type { INestApplication } from '@nestjs/common';
+import type { DeskStatus, GymSettings, Member, PaymentRow } from '@bjj/shared';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { addMonths } from '../src/common/billing.js';
+import { gymDay } from '../src/common/gym-clock.js';
+import { loginAs, ownerPool, resetData, seedGym, seedUser, startApp } from './helpers.js';
+
+/** Billing rules agreed with the gym on 2026-12-02, through HTTP and RLS. */
+const owner = ownerPool();
+let app: INestApplication;
+let gymA: string;
+let plan: string;
+let cash: string;
+const today = gymDay('Europe/Madrid');
+
+const adult = (firstName: string) => ({
+  kind: 'adult',
+  firstName,
+  lastName: 'Prueba',
+  phone: '',
+  email: '',
+  birthDate: '',
+  belt: 'white',
+  stripes: 0,
+  planId: plan,
+  billingDay: 1,
+  guardian: null,
+});
+
+beforeAll(async () => {
+  await resetData(owner);
+  gymA = await seedGym(owner, 'gym-a');
+  await seedUser(owner, 'admin@a.test', { gyms: [{ gymId: gymA, roles: ['admin'] }] });
+  plan = (
+    await owner.query<{ id: string }>(
+      `INSERT INTO membership_plan (gym_id, name, fee_cents, updated_at) VALUES ($1, 'Mensual', 5000, now()) RETURNING id`,
+      [gymA],
+    )
+  ).rows[0]!.id;
+  cash = (
+    await owner.query<{ id: string }>(
+      `INSERT INTO payment_method (gym_id, name, kind, updated_at) VALUES ($1, 'Efectivo', 'cash', now()) RETURNING id`,
+      [gymA],
+    )
+  ).rows[0]!.id;
+  app = await startApp();
+});
+
+afterAll(async () => {
+  await app.close();
+  await owner.end();
+});
+
+async function memberJoined(firstName: string, monthsAgo: number) {
+  const a = await loginAs(app, 'admin@a.test');
+  const m = (await a.post('/api/members').send(adult(firstName)).expect(201)).body as Member;
+  await owner.query(`UPDATE person SET joined_on = $2::date WHERE id = $1`, [
+    m.id,
+    `${addMonths(today.month, -monthsAgo)}-01`,
+  ]);
+  return m.id;
+}
+
+const entry = async (id: string) => {
+  const a = await loginAs(app, 'admin@a.test');
+  return ((await a.get('/api/payments').expect(200)).body as DeskStatus).entries.find(
+    (e) => e.personId === id,
+  )!;
+};
+
+describe('billing rules', () => {
+  it('turns inactive after the configured days late', async () => {
+    const id = await memberJoined('Inés', 4);
+    expect((await entry(id)).status).toBe('inactive');
+    const a = await loginAs(app, 'admin@a.test');
+    const g = (await a.get('/api/settings/gym').expect(200)).body as GymSettings;
+    expect(g).toMatchObject({ graceDays: 5, dueSoonDays: 7, inactiveAfterDays: 60 });
+    await a
+      .put('/api/settings/gym')
+      .send({ ...g, inactiveAfterDays: 200 })
+      .expect(200);
+    expect((await entry(id)).status).toBe('overdue');
+    await a.put('/api/settings/gym').send(g).expect(200);
+  });
+
+  it('charges several periods at once and one-off concepts alongside', async () => {
+    const id = await memberJoined('Óliver', 0);
+    const a = await loginAs(app, 'admin@a.test');
+    const p = (
+      await a
+        .post('/api/payments')
+        .send({ personId: id, methodId: cash, amountCents: 15000, periods: 3 })
+        .expect(201)
+    ).body as PaymentRow;
+    expect(p).toMatchObject({ month: today.month, monthsCovered: 3, concept: 'membership' });
+    // Insurance the same month is not a double membership charge.
+    await a
+      .post('/api/payments')
+      .send({ personId: id, methodId: cash, amountCents: 3500, concept: 'insurance' })
+      .expect(201);
+    const e = await entry(id);
+    expect(e.nextDue!.slice(0, 7)).toBe(addMonths(today.month, 3));
+  });
+
+  it('reactivates: billing restarts today, unpaid months recorded as not charged', async () => {
+    const id = await memberJoined('Bruno', 3);
+    const a = await loginAs(app, 'admin@a.test');
+    await a
+      .post(`/api/payments/person/${id}/reactivate`)
+      .send({ reason: 'Volvió tras una lesión' })
+      .expect(204);
+    const e = await entry(id);
+    expect(e.nextDue).toBe(
+      `${today.month}-${String(Math.min(28, Number(today.date.slice(8)))).padStart(2, '0')}`,
+    );
+    expect(e.status).toBe('pending');
+    const history = (await a.get(`/api/payments/person/${id}`).expect(200)).body as PaymentRow[];
+    expect(history).toEqual([
+      expect.objectContaining({
+        kind: 'waiver',
+        month: addMonths(today.month, -3),
+        monthsCovered: 3,
+        amountCents: 0,
+        reason: 'Volvió tras una lesión',
+      }),
+    ]);
+  });
+
+  it('pauses whole months, refuses pausing the past, and a voided pause stops counting', async () => {
+    const id = await memberJoined('Carla', 0);
+    const a = await loginAs(app, 'admin@a.test');
+    await a
+      .post('/api/payments')
+      .send({ personId: id, methodId: cash, amountCents: 5000 })
+      .expect(201);
+    await a
+      .post(`/api/payments/person/${id}/pause`)
+      .send({ from: addMonths(today.month, -1), months: 1, reason: 'x' })
+      .expect(400);
+    await a
+      .post(`/api/payments/person/${id}/pause`)
+      .send({ from: addMonths(today.month, 1), months: 2, reason: 'Viaje' })
+      .expect(204);
+    expect((await entry(id)).nextDue!.slice(0, 7)).toBe(addMonths(today.month, 3));
+    const pause = (
+      (await a.get(`/api/payments/person/${id}`).expect(200)).body as PaymentRow[]
+    ).find((r) => r.kind === 'pause')!;
+    await a
+      .post(`/api/payments/adjustments/${pause.id}/void`)
+      .send({ reason: 'Error' })
+      .expect(204);
+    expect((await entry(id)).nextDue!.slice(0, 7)).toBe(addMonths(today.month, 1));
+  });
+});
