@@ -16,6 +16,7 @@ export function useAccess() {
     desk: roles.some((r) => r === 'admin' || r === 'reception'),
     admin: roles.includes('admin'),
     member: roles.includes('member'),
+    instructor: roles.includes('instructor'),
     platform: me.user.isPlatformAdmin,
   };
 }

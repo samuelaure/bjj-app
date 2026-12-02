@@ -21,6 +21,11 @@ export function AttendancePage() {
       <div>
         <div className="flex items-center gap-2">
           <h1 className="mr-auto text-2xl font-semibold">{t('attendance.title')}</h1>
+          {(access.admin || access.instructor) && (
+            <Link to="/inbox" className="text-sm text-slate-600 underline">
+              {t('attendance.inboxLink')}
+            </Link>
+          )}
           <Link to="/schedule" className="text-sm text-slate-600 underline">
             {t('attendance.weekLink')}
           </Link>

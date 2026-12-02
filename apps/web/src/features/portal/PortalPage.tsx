@@ -20,6 +20,7 @@ import { api } from '../../lib/api';
 import { formatCents, formatDate, formatMonth } from '../../lib/format';
 import { STATUS_DOT } from '../members/MembersPage';
 import { TermsGate } from '../terms/TermsPages';
+import { FeedbackForm } from '../feedback/FeedbackPages';
 
 /**
  * What a member — or a guardian, once per kid — sees: belt, plan, next due date, history, and a
@@ -45,6 +46,7 @@ export function PortalPage() {
       {view.data?.people.map((p) => (
         <PersonCard key={p.personId} person={p} methods={view.data.methods} />
       ))}
+      {view.data && view.data.people.length > 0 && <FeedbackForm />}
       <ProfileCard />
     </section>
   );

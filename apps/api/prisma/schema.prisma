@@ -70,6 +70,7 @@ model Gym {
   checkinCodes   CheckinCode[]
   adjustments    MembershipAdjustment[]
   termsDocuments TermsDocument[]
+  feedback       Feedback[]
 
   @@map("gym")
 }
@@ -276,6 +277,7 @@ model Person {
   intents       ClassIntent[]
   adjustments   MembershipAdjustment[]
   termsAccepted TermsAcceptance[]
+  feedbackSent  Feedback[]
 
   @@unique([gymId, id])
   @@unique([gymId, userId])
@@ -561,4 +563,25 @@ model TermsAcceptance {
   @@unique([documentId, personId])
   @@index([gymId, personId])
   @@map("terms_acceptance")
+}
+
+/// A comment or suggestion from a member to the gym (recipientUserId null) or to one instructor.
+/// Anonymous ones keep no author at all, no audit row, and no instant: id is a random UUID (not
+/// v7, which embeds the creation millisecond) and only the date is stored — so it cannot be
+/// matched to a session or request by time (brief §7 Release 6; designed with Samuel 2026-12-02).
+model Feedback {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  gymId           String    @map("gym_id") @db.Uuid
+  recipientUserId String?   @map("recipient_user_id") @db.Uuid
+  /// Null when anonymous.
+  authorPersonId  String?   @map("author_person_id") @db.Uuid
+  body            String
+  createdOn       DateTime  @map("created_on") @db.Date
+  readAt          DateTime? @map("read_at") @db.Date
+
+  gym    Gym     @relation(fields: [gymId], references: [id])
+  author Person? @relation(fields: [gymId, authorPersonId], references: [gymId, id], map: "feedback_author_same_gym")
+
+  @@index([gymId, recipientUserId])
+  @@map("feedback")
 }
