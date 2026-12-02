@@ -5,14 +5,14 @@
 Real members are loaded from 2026-12-01, into the same gym that held the demo.
 
 - **Demo marking is on the person, not on every row.** `person.is_demo` (and `gym_role.is_demo` for
-  the test logins) is enough: the purge removes a demo person *with* their attendance, payments
+  the test logins) is enough: the purge removes a demo person _with_ their attendance, payments
   and reports. That way a real payment recorded on a demo member during a walkthrough is still
   cleaned up. Plans, payment methods and the timetable are configuration, not demo data, and stay.
 - **The purge is one SECURITY DEFINER function** (`app_purge_demo_data`) that copies everything it
   will delete into `demo_purge_archive` (jsonb) in the same transaction. `bjj_app` keeps no DELETE
   on business tables; granting it would open every row. The archive is in the nightly backup.
 - **Billing per member.** Each member has a `billing_day` (1–28); a payment covers the plan's
-  `period_months` from the first unpaid month, and the *server* picks that period, so two people at
+  `period_months` from the first unpaid month, and the _server_ picks that period, so two people at
   the desk cannot book different months. Status: overdue the day after the due date (no grace),
   pending within 7 days of it, paid otherwise. Grace days and the window are fee rules (brief §12)
   still to confirm with the gym.

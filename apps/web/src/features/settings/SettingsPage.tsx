@@ -397,7 +397,13 @@ function GymCard() {
     queryKey: ['settings', 'gym'],
     queryFn: () => api<GymSettings>('/settings/gym'),
   });
-  const [draft, setDraft] = useState<{ name: string; euros: string } | null>(null);
+  const [draft, setDraft] = useState<{
+    name: string;
+    euros: string;
+    graceDays: number;
+    dueSoonDays: number;
+    inactiveAfterDays: number;
+  } | null>(null);
   const save = useMutation({
     mutationFn: (body: GymSettings) => api<GymSettings>('/settings/gym', { method: 'PUT', body }),
     onSuccess: async () => {
@@ -411,6 +417,9 @@ function GymCard() {
   const d = draft ?? {
     name: gym.data.name,
     euros: gym.data.insuranceCents === null ? '' : String(gym.data.insuranceCents / 100),
+    graceDays: gym.data.graceDays,
+    dueSoonDays: gym.data.dueSoonDays,
+    inactiveAfterDays: gym.data.inactiveAfterDays,
   };
   return (
     <Card>
@@ -424,6 +433,9 @@ function GymCard() {
             insuranceCents: d.euros.trim()
               ? Math.round(Number(d.euros.replace(',', '.')) * 100)
               : null,
+            graceDays: d.graceDays,
+            dueSoonDays: d.dueSoonDays,
+            inactiveAfterDays: d.inactiveAfterDays,
           });
         }}
       >
@@ -449,6 +461,25 @@ function GymCard() {
           onChange={(e) => setDraft({ ...d, euros: e.target.value })}
         />
         <p className="text-sm text-slate-500">{t('settings.insuranceHelp')}</p>
+        <h3 className="pt-2 font-medium">{t('settings.billing')}</h3>
+        {(['graceDays', 'dueSoonDays', 'inactiveAfterDays'] as const).map((k) => (
+          <div key={k}>
+            <label className="label" htmlFor={`g-${k}`}>
+              {t(`settings.${k}`)}
+            </label>
+            <input
+              id={`g-${k}`}
+              className="field"
+              type="number"
+              inputMode="numeric"
+              min={k === 'inactiveAfterDays' ? 1 : 0}
+              max={k === 'inactiveAfterDays' ? 365 : 60}
+              required
+              value={d[k]}
+              onChange={(e) => setDraft({ ...d, [k]: Number(e.target.value) })}
+            />
+          </div>
+        ))}
         <button className="btn-primary" disabled={save.isPending || !draft}>
           {t('actions.save')}
         </button>

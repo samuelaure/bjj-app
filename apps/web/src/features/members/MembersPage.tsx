@@ -22,6 +22,7 @@ export const STATUS_DOT: Record<PaymentStatus, string> = {
   paid: 'bg-emerald-500',
   pending: 'bg-amber-500',
   overdue: 'bg-red-600',
+  inactive: 'bg-slate-500',
   no_plan: 'bg-slate-300',
 };
 
