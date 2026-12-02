@@ -117,7 +117,8 @@
       "login_not_editable": "Esta cuenta también pertenece a otro gimnasio; su correo de acceso no se puede cambiar desde aquí."
     },
     "classes": {
-      "future_date": "No se puede pasar lista de un día futuro."
+      "future_date": "No se puede pasar lista de un día futuro.",
+      "unknown_code": "Ese QR no corresponde a ningún alumno del gimnasio."
     },
     "payments": {
       "already_paid": "Ese periodo ya está pagado (¿doble toque?).",
@@ -195,7 +196,9 @@
     "portalCreate": "Crear acceso",
     "portalLink": "Envíale este enlace para que ponga su contraseña (caduca en 72 h):",
     "portalExisting": "Esa cuenta ya tenía contraseña: puede entrar directamente.",
-    "portalActive": "Tiene acceso al portal."
+    "portalActive": "Tiene acceso al portal.",
+    "qr": "QR personal (para imprimir)",
+    "printQr": "Imprimir"
   },
   "belts": {
     "white": "Blanco",
@@ -233,7 +236,11 @@
     "viaQr": "Confirmó con QR",
     "intends": "Reservó",
     "weekLink": "Horario semanal",
-    "qrLink": "QR de entrada"
+    "qrLink": "QR de entrada",
+    "scan": "Escanear",
+    "scanned": "✓ {{name}}",
+    "alreadyScanned": "{{name}} ya estaba registrado",
+    "viaScan": "Escaneado por el profesor"
   },
   "payments": {
     "title": "Pagos",
@@ -385,7 +392,12 @@
     "currentPassword": "Contraseña actual",
     "newPassword": "Contraseña nueva (mínimo 12 caracteres)",
     "passwordChanged": "Contraseña cambiada.",
-    "noPlanHint": "Aún no tienes un plan asignado: pregunta en recepción. Puedes avisar de un pago igualmente."
+    "noPlanHint": "Aún no tienes un plan asignado: pregunta en recepción. Puedes avisar de un pago igualmente.",
+    "myQr": "Mi QR",
+    "myQrHelp": "Enséñalo al profesor para que registre tu asistencia.",
+    "scanEntry": "Escanear entrada",
+    "scanEntryHelp": "Escanea el QR de recepción al llegar.",
+    "notEntryQr": "Ese código no es el QR de entrada del gimnasio."
   },
   "schedule": {
     "title": "Horario",
@@ -461,5 +473,11 @@
     "5": "Viernes",
     "6": "Sábado",
     "7": "Domingo"
+  },
+  "scanner": {
+    "why": "Para leer el código QR la app necesita usar la cámara del móvil. Solo se usa mientras esta pantalla está abierta y no se guarda ninguna imagen.",
+    "start": "Activar la cámara",
+    "denied": "El permiso de cámara está bloqueado. Actívalo en los ajustes del navegador para esta web y vuelve a intentarlo.",
+    "noCamera": "No se encontró ninguna cámara disponible en este dispositivo."
   }
 }

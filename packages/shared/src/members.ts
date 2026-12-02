@@ -131,6 +131,8 @@ export type Member = {
   isDemo: boolean;
   /** Whether a portal login is linked (to the member, or for a kid to the guardian). */
   hasPortal: boolean;
+  /** What the member's personal QR encodes (printable card for kids). */
+  checkinToken: string;
 };
 
 export const PLAN_PERIODS = [1, 3, 6, 12] as const;

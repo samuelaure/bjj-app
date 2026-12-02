@@ -125,6 +125,7 @@ export class PortalService {
           lastName: p.lastName,
           belt: (p.belt as Belt | null) ?? null,
           stripes: p.stripes,
+          checkinToken: p.checkinToken,
           planName: p.plan?.name ?? null,
           feeCents: p.plan?.feeCents ?? null,
           periodMonths: p.plan?.periodMonths ?? null,

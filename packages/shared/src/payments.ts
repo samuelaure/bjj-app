@@ -113,6 +113,8 @@ export type PortalPerson = {
   lastName: string;
   belt: Belt | null;
   stripes: number;
+  /** Personal QR content, shown so the instructor can scan it. */
+  checkinToken: string;
   planName: string | null;
   feeCents: number | null;
   periodMonths: number | null;

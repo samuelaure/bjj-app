@@ -34,7 +34,7 @@ export type RosterEntry = {
   stripes: number;
   present: boolean;
   /** How the mark was made, when present: tapped at the desk or scanned at reception. */
-  source: 'desk' | 'qr' | null;
+  source: 'desk' | 'qr' | 'scan' | null;
   /** Said "I'm coming" beforehand (a heads-up, not attendance). */
   intends: boolean;
 };
@@ -43,6 +43,14 @@ export type ClassRoster = {
   session: ClassSession;
   entries: RosterEntry[];
 };
+
+/** The instructor read a member's personal QR (app or printed card). */
+export const scanAttendanceSchema = z.object({
+  date: isoDateSchema,
+  token: z.string().trim().min(16).max(64),
+});
+export type ScanAttendance = z.infer<typeof scanAttendanceSchema>;
+export type ScanResult = { firstName: string; lastName: string; already: boolean };
 
 export const markAttendanceSchema = z.object({
   date: isoDateSchema,

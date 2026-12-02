@@ -234,29 +234,32 @@ model MembershipPlan {
 /// Members (adults and kids) and kids' guardians. Guardians are people too, so one guardian can
 /// later be linked to several kids and, from Release 3, log in for them.
 model Person {
-  id         String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  gymId      String     @map("gym_id") @db.Uuid
-  kind       PersonKind
-  firstName  String     @map("first_name")
-  lastName   String     @map("last_name")
-  phone      String?
-  email      String?
-  birthDate  DateTime?  @map("birth_date") @db.Date
-  belt       Belt?
-  stripes    Int        @default(0) @db.SmallInt
-  planId     String?    @map("plan_id") @db.Uuid
-  guardianId String?    @map("guardian_id") @db.Uuid
-  joinedOn   DateTime   @default(dbgenerated("CURRENT_DATE")) @map("joined_on") @db.Date
+  id           String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId        String     @map("gym_id") @db.Uuid
+  kind         PersonKind
+  firstName    String     @map("first_name")
+  lastName     String     @map("last_name")
+  phone        String?
+  email        String?
+  birthDate    DateTime?  @map("birth_date") @db.Date
+  belt         Belt?
+  stripes      Int        @default(0) @db.SmallInt
+  planId       String?    @map("plan_id") @db.Uuid
+  guardianId   String?    @map("guardian_id") @db.Uuid
+  joinedOn     DateTime   @default(dbgenerated("CURRENT_DATE")) @map("joined_on") @db.Date
   /// Day of the month this member's fee falls due (1–28). Null for guardians and plan-less members.
-  billingDay Int?       @map("billing_day") @db.SmallInt
+  billingDay   Int?       @map("billing_day") @db.SmallInt
   /// Seeded demo person: removed (with their history) by "delete test data".
-  isDemo     Boolean    @default(false) @map("is_demo")
+  isDemo       Boolean    @default(false) @map("is_demo")
   /// Portal login: the member themself, or for a guardian the account that sees their kids.
-  userId     String?    @map("user_id") @db.Uuid
+  userId       String?    @map("user_id") @db.Uuid
+  /// What the member's personal QR encodes (shown in the portal, printable for kids). Random,
+  /// not the id: a printed card that leaks only lets someone mark that member present.
+  checkinToken String     @unique @default(dbgenerated("replace((gen_random_uuid())::text, '-'::text, ''::text)")) @map("checkin_token")
   /// Members leave by archiving, never by DELETE: their payments and attendance stay history.
-  archivedAt DateTime?  @map("archived_at") @db.Timestamptz
-  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt  DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+  archivedAt   DateTime?  @map("archived_at") @db.Timestamptz
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz
 
   gym         Gym                    @relation(fields: [gymId], references: [id])
   /// Composite: the plan and the guardian must belong to the person's own gym (enforced by the FK,
