@@ -101,6 +101,17 @@ export class PortalService {
     const tx = this.db.tx;
     const people = await this.myPeople(auth);
     const billing = await this.payments.billingFor(auth.gymId!, people);
+    const extras = await this.payments.extrasFor(auth.gymId!, people);
+    const [plans, changes] = await Promise.all([
+      tx.membershipPlan.findMany({
+        where: { gymId: auth.gymId!, active: true },
+        orderBy: { name: 'asc' },
+      }),
+      tx.planChangeRequest.findMany({
+        where: { gymId: auth.gymId!, personId: { in: people.map((p) => p.id) }, status: 'pending' },
+        include: { toPlan: true },
+      }),
+    ]);
     const ids = people.map((p) => p.id);
     const [payments, reports, methods] = await Promise.all([
       tx.payment.findMany({
@@ -126,6 +137,24 @@ export class PortalService {
           belt: (p.belt as Belt | null) ?? null,
           stripes: p.stripes,
           checkinToken: p.checkinToken,
+          extras: extras.get(p.id)!.extras,
+          planId: p.planId,
+          planChange: (() => {
+            const c = changes.find((x) => x.personId === p.id);
+            return c
+              ? {
+                  id: c.id,
+                  personId: p.id,
+                  personName: `${p.firstName} ${p.lastName}`,
+                  fromPlanName: p.plan?.name ?? null,
+                  toPlanName: c.toPlan.name,
+                  status: 'pending' as const,
+                  note: null,
+                  createdAt: c.createdAt.toISOString(),
+                  commitmentEndsOn: extras.get(p.id)!.commitmentEndsOn,
+                }
+              : null;
+          })(),
           planName: p.plan?.name ?? null,
           feeCents: p.plan?.feeCents ?? null,
           periodMonths: p.plan?.periodMonths ?? null,
@@ -136,6 +165,13 @@ export class PortalService {
         };
       }),
       gymName: (await tx.gym.findUniqueOrThrow({ where: { id: auth.gymId! } })).name,
+      plans: plans.map((p) => ({
+        id: p.id,
+        name: p.name,
+        feeCents: p.feeCents,
+        periodMonths: p.periodMonths,
+        minCommitmentMonths: p.minCommitmentMonths,
+      })),
       methods: methods.map((m) => ({
         id: m.id,
         name: m.name,

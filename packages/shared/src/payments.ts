@@ -1,6 +1,14 @@
 import { z } from 'zod';
 import { monthSchema } from './classes.js';
-import type { Belt, MemberKind, PaymentMethod, PaymentStatus } from './members.js';
+import type {
+  Belt,
+  ExtraCharges,
+  MemberKind,
+  PaymentMethod,
+  PaymentStatus,
+  Plan,
+} from './members.js';
+import type { PlanChangeRow } from './plan-changes.js';
 
 /**
  * The desk records what was paid and how; the server decides which period it covers (the first
@@ -120,12 +128,18 @@ export type PortalPerson = {
   periodMonths: number | null;
   status: PaymentStatus;
   nextDue: string | null;
+  extras: ExtraCharges;
+  planId: string | null;
+  /** The open plan-change request, if any. */
+  planChange: PlanChangeRow | null;
   payments: PaymentRow[];
   reports: ReportRow[];
 };
 export type PortalView = {
   gymName: string;
   people: PortalPerson[];
+  /** Active plans a member can ask to move to. */
+  plans: Array<Pick<Plan, 'id' | 'name' | 'feeCents' | 'periodMonths' | 'minCommitmentMonths'>>;
   /** Active methods with the details a member needs to pay (phone, IBAN…). */
   methods: Array<Pick<PaymentMethod, 'id' | 'name' | 'kind' | 'details'>>;
 };

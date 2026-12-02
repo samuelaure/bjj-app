@@ -152,3 +152,59 @@ describe('billing rules', () => {
     expect((await entry(id)).nextDue!.slice(0, 7)).toBe(addMonths(today.month, 1));
   });
 });
+
+describe('plans, insurance and registration', () => {
+  it('shows insurance and registration as due until paid, renewing yearly', async () => {
+    const a = await loginAs(app, 'admin@a.test');
+    const g = (await a.get('/api/settings/gym').expect(200)).body as GymSettings;
+    await a
+      .put('/api/settings/gym')
+      .send({ ...g, insuranceCents: 3500, registrationCents: 2000 })
+      .expect(200);
+    const id = await memberJoined('Sara', 2);
+    let m = (await a.get(`/api/members/${id}`).expect(200)).body as Member;
+    expect(m.extras).toEqual({ insurance: { status: 'due', renewsOn: null }, registration: 'due' });
+    for (const concept of ['insurance', 'registration']) {
+      await a
+        .post('/api/payments')
+        .send({ personId: id, methodId: cash, amountCents: 100, concept })
+        .expect(201);
+    }
+    m = (await a.get(`/api/members/${id}`).expect(200)).body as Member;
+    expect(m.extras.insurance.status).toBe('paid');
+    expect(m.extras.insurance.renewsOn!.slice(5)).toBe(`${addMonths(today.month, -2).slice(5)}-01`);
+    expect(m.extras.registration).toBe('paid');
+  });
+
+  it('member asks to change plan; desk approves it from the next unpaid period', async () => {
+    const a = await loginAs(app, 'admin@a.test');
+    const quarterly = (
+      await a
+        .post('/api/plans')
+        .send({ name: 'Trimestral', feeCents: 14000, periodMonths: 3, minCommitmentMonths: 6 })
+        .expect(201)
+    ).body as { id: string };
+    const id = await memberJoined('Hugo', 0);
+    const login = await seedUser(owner, 'hugo@a.test', {
+      gyms: [{ gymId: gymA, roles: ['member'] }],
+    });
+    await owner.query(`UPDATE person SET user_id = $2 WHERE id = $1`, [id, login]);
+    const h = await loginAs(app, 'hugo@a.test');
+    await h.post('/api/portal/plan-change').send({ personId: id, toPlanId: plan }).expect(400);
+    await h
+      .post('/api/portal/plan-change')
+      .send({ personId: id, toPlanId: quarterly.id })
+      .expect(204);
+    await h
+      .post('/api/portal/plan-change')
+      .send({ personId: id, toPlanId: quarterly.id })
+      .expect(409);
+
+    const pending = (await a.get('/api/plan-changes').expect(200)).body as Array<{ id: string }>;
+    expect(pending).toHaveLength(1);
+    await a.post(`/api/plan-changes/${pending[0]!.id}/approve`).expect(204);
+    const m = (await a.get(`/api/members/${id}`).expect(200)).body as Member;
+    expect(m.planName).toBe('Trimestral');
+    expect(m.commitmentEndsOn).not.toBeNull();
+  });
+});

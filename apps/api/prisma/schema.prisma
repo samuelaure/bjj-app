@@ -52,6 +52,8 @@ model Gym {
   dropoutThresholdPct Int       @default(50) @map("dropout_threshold_pct") @db.SmallInt
   /// Yearly insurance, entered by the gym in Settings. Null until set.
   insuranceCents      Int?      @map("insurance_cents")
+  /// One-off registration fee ("matrícula"), entered by the gym. Null = none.
+  registrationCents   Int?      @map("registration_cents")
   /// Billing rules (Settings). Defaults agreed with the gym on 2026-12-02.
   graceDays           Int       @default(5) @map("grace_days") @db.SmallInt
   dueSoonDays         Int       @default(7) @map("due_soon_days") @db.SmallInt
@@ -210,23 +212,26 @@ enum Belt {
 
 /// What a member pays per period. Fees are integer cents: no floating point near money.
 model MembershipPlan {
-  id             String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  gymId          String   @map("gym_id") @db.Uuid
-  name           String
+  id                  String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId               String   @map("gym_id") @db.Uuid
+  name                String
   /// Price of one whole period (periodMonths months), not per month.
-  feeCents       Int      @map("fee_cents")
+  feeCents            Int      @map("fee_cents")
   /// 1, 3, 6 or 12: how many months one payment of feeCents covers.
-  periodMonths   Int      @default(1) @map("period_months") @db.SmallInt
+  periodMonths        Int      @default(1) @map("period_months") @db.SmallInt
   /// Optional weekly allowance. Stored only — nothing enforces it yet (decided 2026-12-02).
-  classesPerWeek Int?     @map("classes_per_week") @db.SmallInt
+  classesPerWeek      Int?     @map("classes_per_week") @db.SmallInt
+  /// Minimum stay ("permanencia") in months; 0 = none. Shown when a change is requested.
+  minCommitmentMonths Int      @default(0) @map("min_commitment_months") @db.SmallInt
   /// Inactive plans stay on the members who have them but are not offered for new ones.
-  active         Boolean  @default(true)
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  active              Boolean  @default(true)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
-  gym     Gym             @relation(fields: [gymId], references: [id])
-  members Person[]
-  terms   TermsDocument[]
+  gym            Gym                 @relation(fields: [gymId], references: [id])
+  members        Person[]
+  terms          TermsDocument[]
+  changeRequests PlanChangeRequest[]
 
   /// Target of composite foreign keys, so a row can only point at a plan of its own gym.
   @@unique([gymId, id])
@@ -237,32 +242,34 @@ model MembershipPlan {
 /// Members (adults and kids) and kids' guardians. Guardians are people too, so one guardian can
 /// later be linked to several kids and, from Release 3, log in for them.
 model Person {
-  id           String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  gymId        String     @map("gym_id") @db.Uuid
-  kind         PersonKind
-  firstName    String     @map("first_name")
-  lastName     String     @map("last_name")
-  phone        String?
-  email        String?
-  birthDate    DateTime?  @map("birth_date") @db.Date
-  belt         Belt?
-  stripes      Int        @default(0) @db.SmallInt
-  planId       String?    @map("plan_id") @db.Uuid
-  guardianId   String?    @map("guardian_id") @db.Uuid
-  joinedOn     DateTime   @default(dbgenerated("CURRENT_DATE")) @map("joined_on") @db.Date
+  id            String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId         String     @map("gym_id") @db.Uuid
+  kind          PersonKind
+  firstName     String     @map("first_name")
+  lastName      String     @map("last_name")
+  phone         String?
+  email         String?
+  birthDate     DateTime?  @map("birth_date") @db.Date
+  belt          Belt?
+  stripes       Int        @default(0) @db.SmallInt
+  planId        String?    @map("plan_id") @db.Uuid
+  guardianId    String?    @map("guardian_id") @db.Uuid
+  joinedOn      DateTime   @default(dbgenerated("CURRENT_DATE")) @map("joined_on") @db.Date
   /// Day of the month this member's fee falls due (1–28). Null for guardians and plan-less members.
-  billingDay   Int?       @map("billing_day") @db.SmallInt
+  billingDay    Int?       @map("billing_day") @db.SmallInt
+  /// When the current plan started: the permanence counts from here (backfilled to joinedOn).
+  planStartedOn DateTime?  @map("plan_started_on") @db.Date
   /// Seeded demo person: removed (with their history) by "delete test data".
-  isDemo       Boolean    @default(false) @map("is_demo")
+  isDemo        Boolean    @default(false) @map("is_demo")
   /// Portal login: the member themself, or for a guardian the account that sees their kids.
-  userId       String?    @map("user_id") @db.Uuid
+  userId        String?    @map("user_id") @db.Uuid
   /// What the member's personal QR encodes (shown in the portal, printable for kids). Random,
   /// not the id: a printed card that leaks only lets someone mark that member present.
-  checkinToken String     @unique @default(dbgenerated("replace((gen_random_uuid())::text, '-'::text, ''::text)")) @map("checkin_token")
+  checkinToken  String     @unique @default(dbgenerated("replace((gen_random_uuid())::text, '-'::text, ''::text)")) @map("checkin_token")
   /// Members leave by archiving, never by DELETE: their payments and attendance stay history.
-  archivedAt   DateTime?  @map("archived_at") @db.Timestamptz
-  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+  archivedAt    DateTime?  @map("archived_at") @db.Timestamptz
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz
 
   gym           Gym                    @relation(fields: [gymId], references: [id])
   /// Composite: the plan and the guardian must belong to the person's own gym (enforced by the FK,
@@ -278,6 +285,7 @@ model Person {
   adjustments   MembershipAdjustment[]
   termsAccepted TermsAcceptance[]
   feedbackSent  Feedback[]
+  planChanges   PlanChangeRequest[]
 
   @@unique([gymId, id])
   @@unique([gymId, userId])
@@ -584,4 +592,26 @@ model Feedback {
 
   @@index([gymId, recipientUserId])
   @@map("feedback")
+}
+
+/// A member asks to change plan; the desk approves (applies from the next unpaid period, i.e. the
+/// next charge) or rejects. Kept as history.
+model PlanChangeRequest {
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId       String    @map("gym_id") @db.Uuid
+  personId    String    @map("person_id") @db.Uuid
+  fromPlanId  String?   @map("from_plan_id") @db.Uuid
+  toPlanId    String    @map("to_plan_id") @db.Uuid
+  requestedBy String    @map("requested_by") @db.Uuid
+  status      String    @default("pending")
+  note        String?
+  decidedBy   String?   @map("decided_by") @db.Uuid
+  decidedAt   DateTime? @map("decided_at") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  person Person         @relation(fields: [gymId, personId], references: [gymId, id], map: "plan_change_person_same_gym")
+  toPlan MembershipPlan @relation(fields: [gymId, toPlanId], references: [gymId, id], map: "plan_change_to_plan_same_gym")
+
+  @@index([gymId, status])
+  @@map("plan_change_request")
 }

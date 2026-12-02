@@ -133,6 +133,9 @@ export type Member = {
   hasPortal: boolean;
   /** What the member's personal QR encodes (printable card for kids). */
   checkinToken: string;
+  extras: ExtraCharges;
+  /** End of the current plan's minimum stay, when it has one and it has not ended. */
+  commitmentEndsOn: string | null;
 };
 
 export const PLAN_PERIODS = [1, 3, 6, 12] as const;
@@ -145,7 +148,18 @@ export type Plan = {
   periodMonths: number;
   /** Optional weekly allowance; stored, not enforced yet. */
   classesPerWeek: number | null;
+  /** Minimum stay in months ("permanencia"); 0 = none. */
+  minCommitmentMonths: number;
   active: boolean;
+};
+
+/**
+ * One-off and yearly charges next to the membership. Insurance renews every year on the joining
+ * anniversary; registration is paid once. "none" when the gym has not set an amount.
+ */
+export type ExtraCharges = {
+  insurance: { status: 'paid' | 'due' | 'none'; renewsOn: string | null };
+  registration: 'paid' | 'due' | 'none';
 };
 
 export const planInputSchema = z.object({
@@ -153,6 +167,7 @@ export const planInputSchema = z.object({
   feeCents: z.number().int().min(0).max(1_000_000),
   periodMonths: z.union([z.literal(1), z.literal(3), z.literal(6), z.literal(12)]),
   classesPerWeek: z.number().int().min(1).max(14).nullable().optional().default(null),
+  minCommitmentMonths: z.number().int().min(0).max(24).optional().default(0),
   active: z.boolean().optional().default(true),
 });
 export type PlanInput = z.input<typeof planInputSchema>;
@@ -207,6 +222,7 @@ export type PaymentMethodInput = z.input<typeof paymentMethodInputSchema>;
 export type GymSettings = {
   name: string;
   insuranceCents: number | null;
+  registrationCents: number | null;
   /** Days after the due date before "pending" turns "overdue". */
   graceDays: number;
   /** Days before the due date from which a member shows as "pending". */
@@ -218,6 +234,7 @@ export const gymSettingsSchema = z
   .object({
     name: z.string().trim().min(1).max(120),
     insuranceCents: z.number().int().min(0).max(1_000_000).nullable(),
+    registrationCents: z.number().int().min(0).max(1_000_000).nullable(),
     graceDays: z.number().int().min(0).max(60),
     dueSoonDays: z.number().int().min(0).max(60),
     inactiveAfterDays: z.number().int().min(1).max(365),

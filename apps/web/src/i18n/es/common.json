@@ -153,6 +153,11 @@
     },
     "feedback": {
       "invalid_recipient": "Ese instructor ya no está en el gimnasio."
+    },
+    "plans": {
+      "same_plan": "Ya tienes ese plan.",
+      "request_pending": "Ya hay una solicitud de cambio pendiente.",
+      "already_decided": "Esta solicitud ya estaba resuelta."
     }
   },
   "members": {
@@ -373,7 +378,11 @@
     "billing": "Reglas de cobro",
     "graceDays": "Días de gracia antes de «Atrasado»",
     "dueSoonDays": "Días de aviso antes del vencimiento («Pendiente»)",
-    "inactiveAfterDays": "Días de atraso para pasar a «Inactivo»"
+    "inactiveAfterDays": "Días de atraso para pasar a «Inactivo»",
+    "registration": "Matrícula (€, pago único)",
+    "commitment": "Permanencia mínima (meses)",
+    "commitmentNone": "Sin permanencia",
+    "commitmentShort": "{{count}} meses de permanencia"
   },
   "portal": {
     "title": "Mi cuenta",
@@ -528,5 +537,26 @@
     "empty": "No hay mensajes.",
     "anonymousAuthor": "Anónimo",
     "markRead": "Marcar como leído"
+  },
+  "extras": {
+    "insurance": "Seguro anual",
+    "registration": "Matrícula",
+    "paid": "Pagado",
+    "paidUntil": "Pagado (renueva el {{date}})",
+    "due": "Pendiente",
+    "commitment": "Permanencia hasta el {{date}}"
+  },
+  "planChange": {
+    "title": "Cambiar de plan",
+    "help": "El cambio lo aprueba recepción y se aplica desde el siguiente cobro.",
+    "to": "Nuevo plan",
+    "send": "Solicitar cambio",
+    "pending": "Solicitud enviada: {{plan}} (pendiente de aprobación)",
+    "desk": "Cambios de plan solicitados",
+    "row": "{{name}}: {{from}} → {{to}}",
+    "commitmentWarn": "Tiene permanencia hasta el {{date}}",
+    "approve": "Aprobar",
+    "reject": "Rechazar",
+    "rejectNote": "Motivo"
   }
 }

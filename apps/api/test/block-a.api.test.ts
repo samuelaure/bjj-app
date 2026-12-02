@@ -166,6 +166,7 @@ describe('settings', () => {
         .send({
           name: 'Mi Academia',
           insuranceCents: 3500,
+          registrationCents: null,
           graceDays: 5,
           dueSoonDays: 7,
           inactiveAfterDays: 60,
@@ -175,6 +176,7 @@ describe('settings', () => {
     expect(g).toEqual({
       name: 'Mi Academia',
       insuranceCents: 3500,
+      registrationCents: null,
       graceDays: 5,
       dueSoonDays: 7,
       inactiveAfterDays: 60,
@@ -192,6 +194,7 @@ describe('settings', () => {
       .send({
         name: 'X',
         insuranceCents: null,
+        registrationCents: null,
         graceDays: 5,
         dueSoonDays: 7,
         inactiveAfterDays: 60,

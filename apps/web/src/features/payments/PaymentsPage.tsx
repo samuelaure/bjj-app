@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   PAYMENT_CONCEPTS,
   type DeskEntry,
+  type PlanChangeRow,
   type DeskStatus,
   type PaymentConcept,
   type PaymentMethod,
@@ -77,6 +78,7 @@ export function PaymentsPage() {
   return (
     <section className="flex flex-col gap-3">
       <ReportsToReview />
+      <PlanChangesToReview />
       <div className="sticky top-0 z-10 -mx-4 flex flex-col gap-2 bg-slate-50/95 px-4 pt-1 pb-2 backdrop-blur">
         <h1 className="text-2xl font-semibold">{t('payments.title')}</h1>
         {desk.data && (
@@ -434,6 +436,93 @@ function ReportsToReview() {
                 </button>
                 <button type="button" className="btn-secondary" onClick={() => setRejecting(r.id)}>
                   {t('payments.reject')}
+                </button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      <ErrorMessage error={decide.error} />
+    </div>
+  );
+}
+
+/** Plan-change requests from the portal; hidden when there are none. */
+function PlanChangesToReview() {
+  const { t } = useTranslation();
+  const refresh = useRefreshPayments();
+  const qc = useQueryClient();
+  const list = useQuery({
+    queryKey: ['plan-changes'],
+    queryFn: () => api<PlanChangeRow[]>('/plan-changes'),
+  });
+  const [rejecting, setRejecting] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const decide = useMutation({
+    mutationFn: (v: { id: string; approve: boolean }) =>
+      v.approve
+        ? api<void>(`/plan-changes/${v.id}/approve`, { method: 'POST' })
+        : api<void>(`/plan-changes/${v.id}/reject`, { method: 'POST', body: { note } }),
+    onSuccess: async () => {
+      setRejecting(null);
+      setNote('');
+      await qc.invalidateQueries({ queryKey: ['plan-changes'] });
+      await refresh();
+    },
+  });
+  if (!list.data?.length) return <ErrorMessage error={list.error} />;
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-sky-300 bg-sky-50 p-3">
+      <h2 className="font-semibold">{t('planChange.desk')}</h2>
+      <ul className="flex flex-col gap-2">
+        {list.data.map((r) => (
+          <li key={r.id} className="flex flex-col gap-2 rounded-lg bg-white p-3">
+            <p className="font-medium">
+              {t('planChange.row', {
+                name: r.personName,
+                from: r.fromPlanName ?? t('members.noPlan'),
+                to: r.toPlanName,
+              })}
+            </p>
+            {r.commitmentEndsOn && (
+              <p className="text-sm text-amber-700">
+                {t('planChange.commitmentWarn', { date: formatDate(r.commitmentEndsOn) })}
+              </p>
+            )}
+            {rejecting === r.id ? (
+              <form
+                className="flex flex-col gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  decide.mutate({ id: r.id, approve: false });
+                }}
+              >
+                <label className="label" htmlFor={`pcn-${r.id}`}>
+                  {t('planChange.rejectNote')}
+                </label>
+                <input
+                  id={`pcn-${r.id}`}
+                  className="field"
+                  required
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
+                <button className="btn-secondary" disabled={decide.isPending}>
+                  {t('planChange.reject')}
+                </button>
+              </form>
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={decide.isPending}
+                  onClick={() => decide.mutate({ id: r.id, approve: true })}
+                >
+                  {t('planChange.approve')}
+                </button>
+                <button type="button" className="btn-secondary" onClick={() => setRejecting(r.id)}>
+                  {t('planChange.reject')}
                 </button>
               </div>
             )}

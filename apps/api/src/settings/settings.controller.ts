@@ -42,6 +42,7 @@ const toPlan = (p: MembershipPlan): Plan => ({
   feeCents: p.feeCents,
   periodMonths: p.periodMonths,
   classesPerWeek: p.classesPerWeek,
+  minCommitmentMonths: p.minCommitmentMonths,
   active: p.active,
 });
 
@@ -101,6 +102,7 @@ export class SettingsService {
       feeCents: body.feeCents,
       periodMonths: body.periodMonths,
       classesPerWeek: body.classesPerWeek,
+      minCommitmentMonths: body.minCommitmentMonths,
       active: body.active,
     };
     const row = await uniqueName('settings.duplicate_name', () =>
@@ -149,6 +151,7 @@ export class SettingsService {
     return {
       name: g.name,
       insuranceCents: g.insuranceCents,
+      registrationCents: g.registrationCents,
       graceDays: g.graceDays,
       dueSoonDays: g.dueSoonDays,
       inactiveAfterDays: g.inactiveAfterDays,

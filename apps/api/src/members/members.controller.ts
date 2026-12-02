@@ -62,14 +62,16 @@ export class MembersService {
       orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
     });
     const billing = await this.payments.billingFor(gymId, rows);
-    return rows.map((r) => toMember(r, billing.get(r.id)!));
+    const extras = await this.payments.extrasFor(gymId, rows);
+    return rows.map((r) => toMember(r, billing.get(r.id)!, extras.get(r.id)!));
   }
 
   /** Archived members too: their page stays reachable to restore them or read their history. */
   async get(gymId: string, id: string): Promise<Member> {
     const row = await this.findMember(gymId, id, true);
     const billing = await this.payments.billingFor(gymId, [row]);
-    return toMember(row, billing.get(row.id)!);
+    const extras = await this.payments.extrasFor(gymId, [row]);
+    return toMember(row, billing.get(row.id)!, extras.get(row.id)!);
   }
 
   /** Leaving the gym: archived, never deleted — payments and attendance stay history. */
@@ -94,7 +96,12 @@ export class MembersService {
     const guardianId =
       input.kind === 'kid' ? await this.createGuardian(gymId, input.guardian!) : null;
     const row = await tx.person.create({
-      data: { gymId, ...memberFields(input), guardianId },
+      data: {
+        gymId,
+        ...memberFields(input),
+        guardianId,
+        planStartedOn: input.planId ? new Date() : null,
+      },
       include: memberInclude,
     });
     await this.audit.record({
@@ -124,7 +131,13 @@ export class MembersService {
     // Kid → adult keeps the old guardian row (unlinked): it may be the guardian of a sibling, and
     // deleting people is not allowed anyway.
 
-    await tx.person.update({ where: { id }, data: { ...memberFields(input), guardianId } });
+    // A different plan restarts the minimum-stay clock.
+    const planStartedOn =
+      input.planId === current.planId ? current.planStartedOn : input.planId ? new Date() : null;
+    await tx.person.update({
+      where: { id },
+      data: { ...memberFields(input), guardianId, planStartedOn },
+    });
     // One e-mail per member: when the record's e-mail changes and it has a portal login, the login
     // follows (for a kid, the guardian's). Refused for accounts shared with another gym.
     await this.syncLogin(current.userId, input.email, current.email);
@@ -226,7 +239,9 @@ function snapshot(r: PersonRow) {
   };
 }
 
-function toMember(r: PersonRow, billing: Billing): Member {
+type Extras = { extras: Member['extras']; commitmentEndsOn: string | null };
+
+function toMember(r: PersonRow, billing: Billing, x: Extras): Member {
   return {
     id: r.id,
     kind: r.kind as Member['kind'],
@@ -258,6 +273,8 @@ function toMember(r: PersonRow, billing: Billing): Member {
     isDemo: r.isDemo,
     hasPortal: (r.userId ?? r.guardian?.userId ?? null) !== null,
     checkinToken: r.checkinToken,
+    extras: x.extras,
+    commitmentEndsOn: x.commitmentEndsOn,
   };
 }
 

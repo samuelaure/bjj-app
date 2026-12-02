@@ -16,6 +16,7 @@ import {
 } from '@bjj/shared';
 import { BeltBadge } from '../../components/BeltBadge';
 import { QrCode } from '../../components/QrCode';
+import { ExtrasLine } from '../../components/ExtrasLine';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { api } from '../../lib/api';
 import { formatCents, formatDate, formatMonth } from '../../lib/format';
@@ -181,6 +182,7 @@ function MemberForm({ member, plans }: { member: Member | undefined; plans: Plan
           </span>
         )}
       </div>
+      {member && <ExtrasLine extras={member.extras} commitmentEndsOn={member.commitmentEndsOn} />}
       {member && member.nextDue && (
         <p className="text-sm text-slate-600">
           {t('members.statusLine', {

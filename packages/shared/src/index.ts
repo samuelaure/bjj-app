@@ -7,3 +7,4 @@ export * from './payments.js';
 export * from './dashboard.js';
 export * from './terms.js';
 export * from './feedback.js';
+export * from './plan-changes.js';
