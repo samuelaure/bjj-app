@@ -8,6 +8,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
   Res,
   UploadedFile,
@@ -15,8 +16,13 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
+  profileSchema,
   rejectReportSchema,
   reportPaymentSchema,
+  type Belt,
+  type MethodDetails,
+  type PaymentMethodKind,
+  type Profile,
   type PortalView,
   type ReportRow,
 } from '@bjj/shared';
@@ -117,6 +123,8 @@ export class PortalService {
           personId: p.id,
           firstName: p.firstName,
           lastName: p.lastName,
+          belt: (p.belt as Belt | null) ?? null,
+          stripes: p.stripes,
           planName: p.plan?.name ?? null,
           feeCents: p.plan?.feeCents ?? null,
           periodMonths: p.plan?.periodMonths ?? null,
@@ -126,7 +134,13 @@ export class PortalService {
           reports: reports.filter((x) => x.personId === p.id).map((x) => toReport(x as ReportWith)),
         };
       }),
-      methods: methods.map((m) => ({ id: m.id, name: m.name })),
+      gymName: (await tx.gym.findUniqueOrThrow({ where: { id: auth.gymId! } })).name,
+      methods: methods.map((m) => ({
+        id: m.id,
+        name: m.name,
+        kind: m.kind as PaymentMethodKind,
+        details: m.details as MethodDetails,
+      })),
     };
   }
 
@@ -135,10 +149,6 @@ export class PortalService {
     body: z.output<typeof reportPaymentSchema>,
     file: UploadedReceipt | undefined,
   ) {
-    if (!file) throw new ApiError(HttpStatus.BAD_REQUEST, 'portal.file_required');
-    if (file.size > MAX_BYTES) throw new ApiError(HttpStatus.BAD_REQUEST, 'portal.file_too_big');
-    const type = sniff(file.buffer);
-    if (!type) throw new ApiError(HttpStatus.BAD_REQUEST, 'portal.file_type');
     const mine = await this.myPeople(auth);
     // Someone else's person id is a 404, the same answer as one that does not exist.
     if (!mine.some((p) => p.id === body.personId)) throw notFound();
@@ -147,6 +157,15 @@ export class PortalService {
       where: { id: body.methodId, gymId: auth.gymId!, active: true },
     });
     if (!method) throw new ApiError(HttpStatus.BAD_REQUEST, 'payments.invalid_method');
+    // A receipt is required except for cash (handed over in person; nothing to photograph).
+    let type: string | null = null;
+    if (file) {
+      if (file.size > MAX_BYTES) throw new ApiError(HttpStatus.BAD_REQUEST, 'portal.file_too_big');
+      type = sniff(file.buffer);
+      if (!type) throw new ApiError(HttpStatus.BAD_REQUEST, 'portal.file_type');
+    } else if (method.kind !== 'cash') {
+      throw new ApiError(HttpStatus.BAD_REQUEST, 'portal.file_required');
+    }
     const row = await tx.paymentReport.create({
       data: {
         gymId: auth.gymId!,
@@ -154,9 +173,9 @@ export class PortalService {
         methodId: method.id,
         amountCents: body.amountCents,
         note: body.note,
-        fileName: file.originalname.slice(0, 200) || 'comprobante',
+        fileName: file ? file.originalname.slice(0, 200) || 'comprobante' : null,
         fileType: type,
-        file: new Uint8Array(file.buffer),
+        file: file ? new Uint8Array(file.buffer) : null,
         submittedBy: auth.userId,
       },
       include: reportInclude,
@@ -169,6 +188,51 @@ export class PortalService {
       after: { personId: body.personId, amountCents: body.amountCents, method: method.name },
     });
     return toReport(row as ReportWith);
+  }
+
+  /** The account's own record: the member, or for a guardian the guardian's record. */
+  private async ownRecord(auth: AuthContext) {
+    const row = await this.db.tx.person.findFirst({
+      where: { gymId: auth.gymId!, userId: auth.userId },
+    });
+    if (!row) throw notFound();
+    return row;
+  }
+
+  async profile(auth: AuthContext): Promise<Profile> {
+    const p = await this.ownRecord(auth);
+    return { firstName: p.firstName, lastName: p.lastName, email: p.email, phone: p.phone };
+  }
+
+  /** Contact details on the record and on the login together: one e-mail per member. */
+  async saveProfile(auth: AuthContext, body: z.output<typeof profileSchema>): Promise<Profile> {
+    const tx = this.db.tx;
+    const p = await this.ownRecord(auth);
+    const data = {
+      firstName: body.firstName,
+      lastName: body.lastName,
+      email: body.email,
+      phone: body.phone,
+    };
+    await tx.person.update({ where: { id: p.id }, data });
+    try {
+      // Own row: the self RLS policy allows it, no definer function needed.
+      await tx.userAccount.update({
+        where: { id: auth.userId },
+        data: { email: body.email, displayName: `${body.firstName} ${body.lastName}` },
+      });
+    } catch (e) {
+      if (String(e).includes('Unique constraint')) throw conflict('portal.account_in_use');
+      throw e;
+    }
+    await this.audit.record({
+      entity: 'person',
+      entityId: p.id,
+      action: 'profile_update',
+      before: { firstName: p.firstName, lastName: p.lastName, email: p.email, phone: p.phone },
+      after: data,
+    });
+    return this.profile(auth);
   }
 
   async list(gymId: string, status: string): Promise<ReportRow[]> {
@@ -262,6 +326,21 @@ export class PortalController {
     return this.portal.report(auth, body, file);
   }
 
+  @Get('portal/profile')
+  @Roles('member')
+  profile(@Auth() auth: AuthContext) {
+    return this.portal.profile(auth);
+  }
+
+  @Put('portal/profile')
+  @Roles('member')
+  saveProfile(
+    @Auth() auth: AuthContext,
+    @Body(new ZodPipe(profileSchema)) body: z.output<typeof profileSchema>,
+  ) {
+    return this.portal.saveProfile(auth, body);
+  }
+
   @Get('payment-reports')
   @Roles('admin', 'reception')
   list(@Auth() auth: AuthContext, @Query('status') status = 'pending') {
@@ -276,6 +355,8 @@ export class PortalController {
     @Res() res: Response,
   ) {
     const row = await this.portal.file(auth, id);
+    // Cash reports may carry no receipt.
+    if (!row.file || !row.fileType) throw notFound();
     res.setHeader('Content-Type', row.fileType);
     // inline so the phone previews it; the sniffed type plus nosniff keeps that safe.
     res.setHeader('Content-Disposition', `inline; filename="receipt"`);

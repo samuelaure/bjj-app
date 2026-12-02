@@ -11,9 +11,13 @@ import {
   Query,
 } from '@nestjs/common';
 import {
+  gymSettingsSchema,
   paymentMethodInputSchema,
   planInputSchema,
   portalAccessSchema,
+  type GymSettings,
+  type MethodDetails,
+  type PaymentMethodKind,
   type PasswordLinkResponse,
   type PaymentMethod,
   type Plan,
@@ -37,7 +41,22 @@ const toPlan = (p: MembershipPlan): Plan => ({
   name: p.name,
   feeCents: p.feeCents,
   periodMonths: p.periodMonths,
+  classesPerWeek: p.classesPerWeek,
   active: p.active,
+});
+
+const toMethod = (m: {
+  id: string;
+  name: string;
+  kind: string;
+  details: unknown;
+  active: boolean;
+}): PaymentMethod => ({
+  id: m.id,
+  name: m.name,
+  kind: m.kind as PaymentMethodKind,
+  details: (m.details ?? { extra: [] }) as MethodDetails,
+  active: m.active,
 });
 
 /** A duplicate name (unique per gym) is a user error, not a 500. */
@@ -81,6 +100,7 @@ export class SettingsService {
       name: body.name,
       feeCents: body.feeCents,
       periodMonths: body.periodMonths,
+      classesPerWeek: body.classesPerWeek,
       active: body.active,
     };
     const row = await uniqueName('settings.duplicate_name', () =>
@@ -103,16 +123,17 @@ export class SettingsService {
       where: { gymId, ...(all ? {} : { active: true }) },
       orderBy: [{ active: 'desc' }, { createdAt: 'asc' }],
     });
-    return rows.map((m) => ({ id: m.id, name: m.name, active: m.active }));
+    return rows.map(toMethod);
   }
 
   async saveMethod(gymId: string, id: string | null, body: MethodBody): Promise<PaymentMethod> {
     const tx = this.db.tx;
     if (id && !(await tx.paymentMethod.findFirst({ where: { id, gymId } }))) throw notFound();
+    const data = { name: body.name, kind: body.kind, details: body.details, active: body.active };
     const row = await uniqueName('settings.duplicate_name', () =>
       id
-        ? tx.paymentMethod.update({ where: { id }, data: body })
-        : tx.paymentMethod.create({ data: { gymId, ...body } }),
+        ? tx.paymentMethod.update({ where: { id }, data })
+        : tx.paymentMethod.create({ data: { gymId, ...data } }),
     );
     await this.audit.record({
       entity: 'payment_method',
@@ -120,7 +141,25 @@ export class SettingsService {
       action: id ? 'update' : 'create',
       after: body,
     });
-    return { id: row.id, name: row.name, active: row.active };
+    return toMethod(row);
+  }
+
+  async gym(gymId: string): Promise<GymSettings> {
+    const g = await this.db.tx.gym.findUniqueOrThrow({ where: { id: gymId } });
+    return { name: g.name, insuranceCents: g.insuranceCents };
+  }
+
+  async saveGym(gymId: string, body: GymSettings): Promise<GymSettings> {
+    const before = await this.gym(gymId);
+    await this.db.tx.gym.update({ where: { id: gymId }, data: body });
+    await this.audit.record({
+      entity: 'gym',
+      entityId: gymId,
+      action: 'update',
+      before,
+      after: body,
+    });
+    return this.gym(gymId);
   }
 
   /**
@@ -150,8 +189,10 @@ export class SettingsService {
       data: [{ gymId, userId, role: 'member', isDemo: member.isDemo }],
       skipDuplicates: true,
     });
+    // One e-mail per member: the record keeps the e-mail the access was created with (before
+    // 2026-12-02 only the login had it, so the member's page showed none).
     await uniqueName('portal.account_in_use', () =>
-      tx.person.update({ where: { id: holder.id }, data: { userId } }),
+      tx.person.update({ where: { id: holder.id }, data: { userId, email } }),
     );
     await this.audit.record({
       entity: 'person',
@@ -239,6 +280,18 @@ export class SettingsController {
     @Body(new ZodPipe(portalAccessSchema)) body: { email: string },
   ) {
     return this.settings.portalAccess(auth.gymId!, id, body.email);
+  }
+
+  @Get('settings/gym')
+  @Roles('admin')
+  gym(@Auth() auth: AuthContext) {
+    return this.settings.gym(auth.gymId!);
+  }
+
+  @Put('settings/gym')
+  @Roles('admin')
+  saveGym(@Auth() auth: AuthContext, @Body(new ZodPipe(gymSettingsSchema)) body: GymSettings) {
+    return this.settings.saveGym(auth.gymId!, body);
   }
 
   @Post('demo-data/purge')

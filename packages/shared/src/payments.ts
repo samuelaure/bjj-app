@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { MemberKind, PaymentStatus } from './members.js';
+import type { Belt, MemberKind, PaymentMethod, PaymentStatus } from './members.js';
 
 /**
  * The desk records what was paid and how; the server decides which period it covers (the first
@@ -66,8 +66,8 @@ export type ReportRow = {
   methodName: string;
   amountCents: number;
   note: string | null;
-  fileName: string;
-  fileType: string;
+  fileName: string | null;
+  fileType: string | null;
   status: ReportStatus;
   reviewNote: string | null;
   createdAt: string;
@@ -78,6 +78,8 @@ export type PortalPerson = {
   personId: string;
   firstName: string;
   lastName: string;
+  belt: Belt | null;
+  stripes: number;
   planName: string | null;
   feeCents: number | null;
   periodMonths: number | null;
@@ -87,6 +89,8 @@ export type PortalPerson = {
   reports: ReportRow[];
 };
 export type PortalView = {
+  gymName: string;
   people: PortalPerson[];
-  methods: Array<{ id: string; name: string }>;
+  /** Active methods with the details a member needs to pay (phone, IBAN…). */
+  methods: Array<Pick<PaymentMethod, 'id' | 'name' | 'kind' | 'details'>>;
 };

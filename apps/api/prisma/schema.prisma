@@ -50,6 +50,8 @@ model Gym {
   feeDueDay           Int       @default(5) @map("fee_due_day") @db.SmallInt
   /// Attendance drop, in % of the member's own average, that raises a dropout alert. Release 4.
   dropoutThresholdPct Int       @default(50) @map("dropout_threshold_pct") @db.SmallInt
+  /// Yearly insurance, entered by the gym in Settings. Null until set.
+  insuranceCents      Int?      @map("insurance_cents")
   status              GymStatus @default(active)
   createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz
@@ -200,17 +202,19 @@ enum Belt {
 
 /// What a member pays per period. Fees are integer cents: no floating point near money.
 model MembershipPlan {
-  id           String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  gymId        String   @map("gym_id") @db.Uuid
-  name         String
+  id             String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId          String   @map("gym_id") @db.Uuid
+  name           String
   /// Price of one whole period (periodMonths months), not per month.
-  feeCents     Int      @map("fee_cents")
+  feeCents       Int      @map("fee_cents")
   /// 1, 3, 6 or 12: how many months one payment of feeCents covers.
-  periodMonths Int      @default(1) @map("period_months") @db.SmallInt
+  periodMonths   Int      @default(1) @map("period_months") @db.SmallInt
+  /// Optional weekly allowance. Stored only — nothing enforces it yet (decided 2026-12-02).
+  classesPerWeek Int?     @map("classes_per_week") @db.SmallInt
   /// Inactive plans stay on the members who have them but are not offered for new ones.
-  active       Boolean  @default(true)
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
   gym     Gym      @relation(fields: [gymId], references: [id])
   members Person[]
@@ -356,6 +360,12 @@ model PaymentMethod {
   id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   gymId     String   @map("gym_id") @db.Uuid
   name      String
+  /// cash | bizum | transfer | other — decides which detail fields apply and whether a receipt is
+  /// required when a member reports a payment (optional for cash).
+  kind      String   @default("other")
+  /// What a member needs to pay this way: phone, IBAN, holder, suggested reference, who to hand
+  /// cash to, plus free label/value pairs. Shown in the portal; entered by the gym.
+  details   Json     @default("{}")
   active    Boolean  @default(true)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
@@ -387,9 +397,10 @@ model PaymentReport {
   methodId    String              @map("method_id") @db.Uuid
   amountCents Int                 @map("amount_cents")
   note        String?
-  fileName    String              @map("file_name")
-  fileType    String              @map("file_type")
-  file        Bytes
+  /// Receipt; optional only for cash (handed over in person).
+  fileName    String?             @map("file_name")
+  fileType    String?             @map("file_type")
+  file        Bytes?
   status      PaymentReportStatus @default(pending)
   submittedBy String              @map("submitted_by") @db.Uuid
   reviewedBy  String?             @map("reviewed_by") @db.Uuid

@@ -139,6 +139,8 @@ export type Plan = {
   /** Price of one whole period, not per month. */
   feeCents: number;
   periodMonths: number;
+  /** Optional weekly allowance; stored, not enforced yet. */
+  classesPerWeek: number | null;
   active: boolean;
 };
 
@@ -146,14 +148,77 @@ export const planInputSchema = z.object({
   name: z.string().trim().min(1).max(80),
   feeCents: z.number().int().min(0).max(1_000_000),
   periodMonths: z.union([z.literal(1), z.literal(3), z.literal(6), z.literal(12)]),
+  classesPerWeek: z.number().int().min(1).max(14).nullable().optional().default(null),
   active: z.boolean().optional().default(true),
 });
 export type PlanInput = z.input<typeof planInputSchema>;
 
-export type PaymentMethod = { id: string; name: string; active: boolean };
+export const PAYMENT_METHOD_KINDS = ['cash', 'bizum', 'transfer', 'other'] as const;
+export type PaymentMethodKind = (typeof PAYMENT_METHOD_KINDS)[number];
+
+const detail = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .transform((v) => (v ? v : undefined));
+
+/** What a member needs to pay with a method. Which fields apply depends on the kind. */
+export const methodDetailsSchema = z.object({
+  phone: detail(30),
+  iban: detail(42),
+  holder: detail(120),
+  reference: detail(120),
+  contact: detail(120),
+  extra: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1).max(40),
+        value: z.string().trim().min(1).max(200),
+      }),
+    )
+    .max(5)
+    .optional()
+    .default([]),
+});
+export type MethodDetails = z.output<typeof methodDetailsSchema>;
+
+export type PaymentMethod = {
+  id: string;
+  name: string;
+  kind: PaymentMethodKind;
+  details: MethodDetails;
+  active: boolean;
+};
 export const paymentMethodInputSchema = z.object({
   name: z.string().trim().min(1).max(40),
+  kind: z.enum(PAYMENT_METHOD_KINDS).optional().default('other'),
+  details: methodDetailsSchema.prefault({}),
   active: z.boolean().optional().default(true),
 });
+export type PaymentMethodInput = z.input<typeof paymentMethodInputSchema>;
+
+/** Values the gym enters itself (never in the repository): its name and the yearly insurance. */
+export type GymSettings = { name: string; insuranceCents: number | null };
+export const gymSettingsSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  insuranceCents: z.number().int().min(0).max(1_000_000).nullable(),
+});
+
+/** A member (or guardian) editing their own contact details from the portal. */
+export const profileSchema = z.object({
+  firstName: z.string().trim().min(1).max(80),
+  lastName: z.string().trim().min(1).max(120),
+  email: z.email().trim().toLowerCase().max(254),
+  phone: optionalText(30),
+});
+export type ProfileInput = z.input<typeof profileSchema>;
+export type Profile = {
+  firstName: string;
+  lastName: string;
+  email: string | null;
+  phone: string | null;
+};
 
 export const portalAccessSchema = z.object({ email: z.email().trim().toLowerCase().max(254) });
