@@ -107,7 +107,7 @@ describe('QR check-in', () => {
     const d = await loginAs(app, 'desk@a.test');
     const code = (await d.get('/api/checkin/code').expect(200)).body as CheckinCodeResponse;
     await owner.query(
-      `UPDATE checkin_code SET expires_at = now() - interval '1 second' WHERE code = $1`,
+      `UPDATE checkin_code SET expires_at = now() - interval '1 hour' WHERE code = $1`,
       [code.code],
     );
     const m = await loginAs(app, 'lucia@a.test');

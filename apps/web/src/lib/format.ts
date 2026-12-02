@@ -1,3 +1,27 @@
+import { BELTS, type Belt } from '@bjj/shared';
+
+export type SortKey = 'name-asc' | 'name-desc' | 'belt-desc' | 'belt-asc';
+export const SORT_KEYS: SortKey[] = ['name-asc', 'name-desc', 'belt-desc', 'belt-asc'];
+
+/**
+ * Sort rows by name or by belt + stripes. BELTS runs kids' belts then adults' (white…green,
+ * blue…black), so its index is already a usable rank across both progressions.
+ */
+export function sortPeople<
+  T extends { firstName: string; lastName: string; belt: Belt; stripes: number },
+>(rows: T[], key: SortKey): T[] {
+  const name = (r: T) => fold(`${r.firstName} ${r.lastName}`);
+  const rank = (r: T) => BELTS.indexOf(r.belt) * 10 + r.stripes;
+  const out = [...rows];
+  out.sort((a, b) => {
+    if (key === 'name-asc') return name(a).localeCompare(name(b), 'es');
+    if (key === 'name-desc') return name(b).localeCompare(name(a), 'es');
+    const d = key === 'belt-desc' ? rank(b) - rank(a) : rank(a) - rank(b);
+    return d || name(a).localeCompare(name(b), 'es');
+  });
+  return out;
+}
+
 const euro = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
 
 export const formatCents = (cents: number) => euro.format(cents / 100);

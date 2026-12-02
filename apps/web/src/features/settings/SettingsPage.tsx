@@ -1,12 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
-import { PLAN_PERIODS, type PaymentMethod, type Plan, type PlanInput } from '@bjj/shared';
+import {
+  PAYMENT_METHOD_KINDS,
+  PLAN_PERIODS,
+  type GymSettings,
+  type MethodDetails,
+  type PaymentMethod,
+  type PaymentMethodInput,
+  type PaymentMethodKind,
+  type Plan,
+  type PlanInput,
+} from '@bjj/shared';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { api } from '../../lib/api';
 import { formatCents } from '../../lib/format';
 import { useRefreshPayments } from '../payments/PaymentsPage';
+import { StaffPage } from '../staff/StaffPage';
 
 type Period = (typeof PLAN_PERIODS)[number];
 
@@ -22,11 +32,13 @@ export function SettingsPage() {
   return (
     <section className="flex flex-col gap-4 pb-8">
       <h1 className="text-2xl font-semibold">{t('settings.title')}</h1>
+      <GymCard />
       <Plans />
       <Methods />
-      <Link to="/staff" className="btn-secondary">
-        {t('settings.staffLink')}
-      </Link>
+      <div className="flex flex-col gap-3">
+        <h2 className="font-medium">{t('settings.team')}</h2>
+        <StaffPage embedded />
+      </div>
       <DemoData />
     </section>
   );
@@ -91,6 +103,7 @@ function PlanForm({ plan, onDone }: { plan: Plan | null; onDone: () => void }) {
   const [euros, setEuros] = useState(plan ? String(plan.feeCents / 100) : '');
   const [period, setPeriod] = useState<Period>((plan?.periodMonths as Period) ?? 1);
   const [active, setActive] = useState(plan?.active ?? true);
+  const [perWeek, setPerWeek] = useState(plan?.classesPerWeek ? String(plan.classesPerWeek) : '');
   const save = useMutation({
     mutationFn: (body: PlanInput) =>
       plan
@@ -107,6 +120,7 @@ function PlanForm({ plan, onDone }: { plan: Plan | null; onDone: () => void }) {
       name,
       feeCents: Math.round(Number(euros.replace(',', '.')) * 100),
       periodMonths: period,
+      classesPerWeek: perWeek ? Number(perWeek) : null,
       active,
     });
   };
@@ -156,6 +170,23 @@ function PlanForm({ plan, onDone }: { plan: Plan | null; onDone: () => void }) {
           </select>
         </div>
       </div>
+      <label className="label" htmlFor={`pw-${id}`}>
+        {t('settings.classesPerWeek')}
+      </label>
+      <select
+        id={`pw-${id}`}
+        className="field"
+        value={perWeek}
+        onChange={(e) => setPerWeek(e.target.value)}
+      >
+        <option value="">—</option>
+        {Array.from({ length: 7 }, (_, i) => i + 1).map((n) => (
+          <option key={n} value={n}>
+            {n}
+          </option>
+        ))}
+      </select>
+      <p className="text-sm text-slate-500">{t('settings.classesPerWeekHelp')}</p>
       <label className="flex min-h-11 items-center gap-2">
         <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
         {t('settings.active')}
@@ -175,64 +206,257 @@ function PlanForm({ plan, onDone }: { plan: Plan | null; onDone: () => void }) {
 
 function Methods() {
   const { t } = useTranslation();
-  const qc = useQueryClient();
   const methods = useQuery({
     queryKey: ['payment-methods', 'all'],
     queryFn: () => api<PaymentMethod[]>('/payment-methods?all=1'),
   });
-  const [name, setName] = useState('');
-  const save = useMutation({
-    mutationFn: (v: { id?: string; name: string; active: boolean }) =>
-      v.id
-        ? api<PaymentMethod>(`/payment-methods/${v.id}`, {
-            method: 'PUT',
-            body: { name: v.name, active: v.active },
-          })
-        : api<PaymentMethod>('/payment-methods', { method: 'POST', body: { name: v.name } }),
-    onSuccess: async () => {
-      setName('');
-      await qc.invalidateQueries({ queryKey: ['payment-methods'] });
-    },
-  });
+  const [editing, setEditing] = useState<string | null>(null);
   return (
     <Card>
       <h2 className="font-medium">{t('settings.methods')}</h2>
       <p className="text-sm text-slate-500">{t('settings.methodsHelp')}</p>
       <ul className="divide-y divide-slate-100">
-        {methods.data?.map((m) => (
-          <li key={m.id} className="flex items-center gap-2 py-2">
-            <span className={`flex-1 ${m.active ? '' : 'text-slate-400'}`}>{m.name}</span>
-            <button
-              type="button"
-              className="btn-secondary text-sm"
-              disabled={save.isPending}
-              onClick={() => save.mutate({ id: m.id, name: m.name, active: !m.active })}
-            >
-              {m.active ? t('settings.deactivate') : t('settings.activate')}
-            </button>
-          </li>
-        ))}
+        {methods.data?.map((m) =>
+          editing === m.id ? (
+            <li key={m.id} className="py-2">
+              <MethodForm method={m} onDone={() => setEditing(null)} />
+            </li>
+          ) : (
+            <li key={m.id}>
+              <button
+                type="button"
+                className="flex w-full items-baseline gap-2 py-3 text-left"
+                onClick={() => setEditing(m.id)}
+              >
+                <span className={`flex-1 font-medium ${m.active ? '' : 'text-slate-400'}`}>
+                  {m.name}
+                </span>
+                <span className="text-sm text-slate-500">{t(`methodKind.${m.kind}`)}</span>
+                {!m.active && (
+                  <span className="text-xs text-slate-400">{t('settings.inactive')}</span>
+                )}
+              </button>
+            </li>
+          ),
+        )}
       </ul>
+      {editing === 'new' ? (
+        <MethodForm method={null} onDone={() => setEditing(null)} />
+      ) : (
+        <button type="button" className="btn-secondary" onClick={() => setEditing('new')}>
+          {t('settings.newMethod')}
+        </button>
+      )}
+      <ErrorMessage error={methods.error} />
+    </Card>
+  );
+}
+
+/** Which detail fields each kind of method shows; "other" shows them all. */
+const FIELDS: Record<
+  PaymentMethodKind,
+  Array<'phone' | 'iban' | 'holder' | 'reference' | 'contact'>
+> = {
+  bizum: ['phone', 'holder', 'reference'],
+  transfer: ['iban', 'holder', 'reference'],
+  cash: ['contact', 'phone'],
+  other: ['phone', 'iban', 'holder', 'reference', 'contact'],
+};
+
+function MethodForm({ method, onDone }: { method: PaymentMethod | null; onDone: () => void }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const [name, setName] = useState(method?.name ?? '');
+  const [kind, setKind] = useState<PaymentMethodKind>(method?.kind ?? 'other');
+  const [active, setActive] = useState(method?.active ?? true);
+  const [details, setDetails] = useState<MethodDetails>(method?.details ?? { extra: [] });
+  const extra = details.extra ?? [];
+  const save = useMutation({
+    mutationFn: (body: PaymentMethodInput) =>
+      method
+        ? api<PaymentMethod>(`/payment-methods/${method.id}`, { method: 'PUT', body })
+        : api<PaymentMethod>('/payment-methods', { method: 'POST', body }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['payment-methods'] });
+      onDone();
+    },
+  });
+  const id = method?.id ?? 'new';
+  const setExtra = (i: number, k: 'label' | 'value', v: string) =>
+    setDetails({ ...details, extra: extra.map((e, j) => (j === i ? { ...e, [k]: v } : e)) });
+  return (
+    <form
+      className="flex flex-col gap-2 rounded-lg bg-slate-50 p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate({
+          name,
+          kind,
+          active,
+          // Only the fields this kind shows, and no half-filled free fields.
+          details: {
+            ...Object.fromEntries(FIELDS[kind].map((f) => [f, details[f]])),
+            extra: extra.filter((x) => x.label.trim() && x.value.trim()),
+          },
+        });
+      }}
+    >
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="label" htmlFor={`mn-${id}`}>
+            {t('settings.planName')}
+          </label>
+          <input
+            id={`mn-${id}`}
+            className="field"
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+        <div>
+          <label className="label" htmlFor={`mk-${id}`}>
+            {t('settings.methodKind')}
+          </label>
+          <select
+            id={`mk-${id}`}
+            className="field"
+            value={kind}
+            onChange={(e) => setKind(e.target.value as PaymentMethodKind)}
+          >
+            {PAYMENT_METHOD_KINDS.map((k) => (
+              <option key={k} value={k}>
+                {t(`methodKind.${k}`)}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      {FIELDS[kind].map((f) => (
+        <div key={f}>
+          <label className="label" htmlFor={`md-${id}-${f}`}>
+            {t(`methodDetail.${f}`)}
+          </label>
+          <input
+            id={`md-${id}-${f}`}
+            className="field"
+            value={details[f] ?? ''}
+            onChange={(e) => setDetails({ ...details, [f]: e.target.value })}
+          />
+        </div>
+      ))}
+      {extra.map((e, i) => (
+        <div key={i} className="grid grid-cols-2 gap-2">
+          <input
+            className="field"
+            aria-label={t('methodDetail.extraLabel')}
+            placeholder={t('methodDetail.extraLabel')}
+            value={e.label}
+            onChange={(ev) => setExtra(i, 'label', ev.target.value)}
+          />
+          <input
+            className="field"
+            aria-label={t('methodDetail.extraValue')}
+            placeholder={t('methodDetail.extraValue')}
+            value={e.value}
+            onChange={(ev) => setExtra(i, 'value', ev.target.value)}
+          />
+        </div>
+      ))}
+      {extra.length < 5 && (
+        <button
+          type="button"
+          className="self-start text-sm underline"
+          onClick={() => setDetails({ ...details, extra: [...extra, { label: '', value: '' }] })}
+        >
+          {t('methodDetail.addExtra')}
+        </button>
+      )}
+      <label className="flex min-h-11 items-center gap-2">
+        <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
+        {t('settings.active')}
+      </label>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" className="btn-secondary" onClick={onDone}>
+          {t('actions.cancel')}
+        </button>
+        <button className="btn-primary" disabled={save.isPending}>
+          {t('actions.save')}
+        </button>
+      </div>
+      <ErrorMessage error={save.error} />
+    </form>
+  );
+}
+
+/** Values the gym enters itself (they never go in the repository). */
+function GymCard() {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const gym = useQuery({
+    queryKey: ['settings', 'gym'],
+    queryFn: () => api<GymSettings>('/settings/gym'),
+  });
+  const [draft, setDraft] = useState<{ name: string; euros: string } | null>(null);
+  const save = useMutation({
+    mutationFn: (body: GymSettings) => api<GymSettings>('/settings/gym', { method: 'PUT', body }),
+    onSuccess: async () => {
+      setDraft(null);
+      await qc.invalidateQueries({ queryKey: ['settings', 'gym'] });
+      // The header shows the gym's name from the session.
+      await qc.invalidateQueries({ queryKey: ['me'] });
+    },
+  });
+  if (!gym.data) return <ErrorMessage error={gym.error} />;
+  const d = draft ?? {
+    name: gym.data.name,
+    euros: gym.data.insuranceCents === null ? '' : String(gym.data.insuranceCents / 100),
+  };
+  return (
+    <Card>
+      <h2 className="font-medium">{t('settings.gym')}</h2>
       <form
-        className="flex gap-2"
+        className="flex flex-col gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          save.mutate({ name, active: true });
+          save.mutate({
+            name: d.name,
+            insuranceCents: d.euros.trim()
+              ? Math.round(Number(d.euros.replace(',', '.')) * 100)
+              : null,
+          });
         }}
       >
+        <label className="label" htmlFor="g-name">
+          {t('settings.gymName')}
+        </label>
         <input
-          className="field flex-1"
+          id="g-name"
+          className="field"
           required
-          aria-label={t('settings.newMethod')}
-          placeholder={t('settings.newMethod')}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
+          value={d.name}
+          onChange={(e) => setDraft({ ...d, name: e.target.value })}
         />
-        <button className="btn-primary" disabled={save.isPending}>
-          {t('actions.add')}
+        <label className="label" htmlFor="g-ins">
+          {t('settings.insurance')}
+        </label>
+        <input
+          id="g-ins"
+          className="field"
+          inputMode="decimal"
+          pattern="[0-9]*([.,][0-9]{1,2})?"
+          value={d.euros}
+          onChange={(e) => setDraft({ ...d, euros: e.target.value })}
+        />
+        <p className="text-sm text-slate-500">{t('settings.insuranceHelp')}</p>
+        <button className="btn-primary" disabled={save.isPending || !draft}>
+          {t('actions.save')}
         </button>
+        {save.isSuccess && !draft && (
+          <p className="text-sm text-emerald-700">{t('settings.saved')}</p>
+        )}
+        <ErrorMessage error={save.error} />
       </form>
-      <ErrorMessage error={save.error ?? methods.error} />
     </Card>
   );
 }

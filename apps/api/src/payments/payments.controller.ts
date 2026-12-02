@@ -13,6 +13,7 @@ import {
 import {
   recordPaymentSchema,
   voidPaymentSchema,
+  type Belt,
   type DeskEntry,
   type DeskStatus,
   type MemberKind,
@@ -103,6 +104,9 @@ export class PaymentsService {
         firstName: p.firstName,
         lastName: p.lastName,
         kind: p.kind as MemberKind,
+        // person_member_belt guarantees a belt on adult and kid rows.
+        belt: p.belt as Belt,
+        stripes: p.stripes,
         planName: p.plan?.name ?? null,
         feeCents: p.plan?.feeCents ?? null,
         periodMonths: p.plan?.periodMonths ?? null,

@@ -8,6 +8,8 @@ import {
   type LoginRequest,
   type LoginResponse,
   type MeResponse,
+  changePasswordSchema,
+  type ChangePassword,
 } from '@bjj/shared';
 import { loadConfig, SESSION_COOKIE } from '../config.js';
 import { ZodPipe } from '../common/zod.pipe.js';
@@ -64,6 +66,16 @@ export class AuthController {
     const { me, session } = await this.auth.switchGym(auth, body.gymId, req.get('user-agent'));
     setSessionCookie(res, session);
     return me;
+  }
+
+  @Post('password/change')
+  @HttpCode(204)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  changePassword(
+    @Auth() auth: AuthContext,
+    @Body(new ZodPipe(changePasswordSchema)) body: ChangePassword,
+  ) {
+    return this.auth.changePassword(auth, body.current, body.password);
   }
 
   @Public()

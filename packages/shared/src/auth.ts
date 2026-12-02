@@ -73,6 +73,19 @@ export const updateStaffRolesRequestSchema = z.object({
   roles: z.array(z.enum(STAFF_ASSIGNABLE_ROLES)),
 });
 
+/** Edit a staff member: name and roles. An empty role list is the logical "leave the team". */
+export const updateStaffRequestSchema = z.object({
+  displayName: z.string().trim().min(1).max(120),
+  roles: z.array(z.enum(STAFF_ASSIGNABLE_ROLES)),
+});
+export type UpdateStaffRequest = z.infer<typeof updateStaffRequestSchema>;
+
+export const changePasswordSchema = z.object({
+  current: z.string().min(1).max(128),
+  password: passwordSchema,
+});
+export type ChangePassword = z.infer<typeof changePasswordSchema>;
+
 export const passwordLinkResponseSchema = z.object({ url: z.string().nullable() });
 export type PasswordLinkResponse = z.infer<typeof passwordLinkResponseSchema>;
 

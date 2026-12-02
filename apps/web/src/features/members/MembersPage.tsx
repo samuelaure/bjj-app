@@ -6,7 +6,8 @@ import type { Member, MemberKind, PaymentStatus } from '@bjj/shared';
 import { BeltBadge } from '../../components/BeltBadge';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { api } from '../../lib/api';
-import { matches } from '../../lib/format';
+import { matches, sortPeople } from '../../lib/format';
+import { SortSelect, useSort } from '../../components/SortSelect';
 import { useSession } from '../auth/session';
 
 export const MEMBERS_KEY = ['members'] as const;
@@ -39,6 +40,7 @@ export function MembersPage() {
   const members = archived ? gone : active;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  const [sort, setSort] = useSort('members');
 
   const visible = useMemo(
     () =>
@@ -58,6 +60,7 @@ export function MembersPage() {
       ),
     [members.data, filter, query],
   );
+  const sorted = useMemo(() => sortPeople(visible, sort), [visible, sort]);
 
   const filters: Array<[Filter, string]> = [
     ['all', t('members.filterAll')],
@@ -100,6 +103,7 @@ export function MembersPage() {
               {label}
             </button>
           ))}
+          <SortSelect value={sort} onChange={setSort} />
           <span className="ml-auto text-sm text-slate-500">
             {t('members.count', { count: visible.length })}
           </span>
@@ -115,7 +119,7 @@ export function MembersPage() {
       )}
 
       <ul className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white">
-        {visible.map((m) => (
+        {sorted.map((m) => (
           <li key={m.id}>
             <Link
               to={`/members/${m.id}`}

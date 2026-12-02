@@ -21,7 +21,7 @@ import {
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthContext } from '../auth/auth.types.js';
 import { Auth, Roles } from '../auth/decorators.js';
-import { ApiError, notFound } from '../common/errors.js';
+import { ApiError, conflict, notFound } from '../common/errors.js';
 import { fromDbDate, toDbDate } from '../common/gym-clock.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { DbService } from '../db/db.service.js';
@@ -125,6 +125,12 @@ export class MembersService {
     // deleting people is not allowed anyway.
 
     await tx.person.update({ where: { id }, data: { ...memberFields(input), guardianId } });
+    // One e-mail per member: when the record's e-mail changes and it has a portal login, the login
+    // follows (for a kid, the guardian's). Refused for accounts shared with another gym.
+    await this.syncLogin(current.userId, input.email, current.email);
+    if (input.kind === 'kid' && current.guardian) {
+      await this.syncLogin(current.guardian.userId, input.guardian!.email, current.guardian.email);
+    }
     await this.audit.record({
       entity: 'person',
       entityId: id,
@@ -133,6 +139,16 @@ export class MembersService {
       after: { ...memberFields(input), guardianId },
     });
     return this.get(gymId, id);
+  }
+
+  private async syncLogin(userId: string | null, next: string | null, before: string | null) {
+    if (!userId || !next || next === before) return;
+    try {
+      await this.db.tx.$executeRaw`SELECT app_update_account(${userId}::uuid, NULL, ${next})`;
+    } catch (e) {
+      if (String(e).includes('user_account_email_key')) throw conflict('portal.account_in_use');
+      throw new ApiError(HttpStatus.CONFLICT, 'members.login_not_editable');
+    }
   }
 
   private async findMember(gymId: string, id: string, withArchived = false): Promise<PersonRow> {

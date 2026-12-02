@@ -12,7 +12,9 @@ import {
 } from '@nestjs/common';
 import {
   createStaffRequestSchema,
+  updateStaffRequestSchema,
   updateStaffRolesRequestSchema,
+  type UpdateStaffRequest,
   STAFF_ASSIGNABLE_ROLES,
   type CreateStaffRequest,
   type GymRole,
@@ -110,6 +112,19 @@ export class StaffService {
     });
   }
 
+  /**
+   * Name and roles in one go. Roles [] is the logical "leave the team": the account and its
+   * history stay, it just no longer opens this gym (audit keeps who removed whom).
+   */
+  async update(auth: AuthContext, userId: string, body: UpdateStaffRequest): Promise<void> {
+    await this.setRoles(auth, userId, body.roles);
+    const user = await this.db.tx.userAccount.findUnique({ where: { id: userId } });
+    if (user && user.displayName !== body.displayName && body.roles.length > 0) {
+      await this.db.tx
+        .$executeRaw`SELECT app_update_account(${userId}::uuid, ${body.displayName}, NULL)`;
+    }
+  }
+
   async passwordLink(gymId: string, userId: string): Promise<PasswordLinkResponse> {
     const tx = this.db.tx;
     const member = await tx.gymRoleAssignment.findFirst({ where: { gymId, userId } });
@@ -147,6 +162,16 @@ export class StaffController {
     @Body(new ZodPipe(updateStaffRolesRequestSchema)) body: { roles: GymRole[] },
   ) {
     return this.staff.setRoles(auth, userId, body.roles);
+  }
+
+  @Put(':userId')
+  @HttpCode(204)
+  update(
+    @Auth() auth: AuthContext,
+    @Param('userId', new ParseUUIDPipe()) userId: string,
+    @Body(new ZodPipe(updateStaffRequestSchema)) body: UpdateStaffRequest,
+  ) {
+    return this.staff.update(auth, userId, body);
   }
 
   @Post(':userId/password-link')

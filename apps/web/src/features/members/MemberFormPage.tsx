@@ -98,7 +98,13 @@ export function MemberFormPage() {
   // key: a fresh form per member, so navigating between members never keeps stale input.
   return (
     <>
-      <MemberForm key={id ?? 'new'} member={member.data} plans={plans.data} />
+      {/* The key includes the saved e-mails: "create access" stores the e-mail on the record, and
+          a form still holding the old empty field would wipe it on the next save (2026-12-02). */}
+      <MemberForm
+        key={`${id ?? 'new'}|${member.data?.email ?? ''}|${member.data?.guardian?.email ?? ''}`}
+        member={member.data}
+        plans={plans.data}
+      />
       {member.data && desk && <MemberAccount member={member.data} />}
     </>
   );

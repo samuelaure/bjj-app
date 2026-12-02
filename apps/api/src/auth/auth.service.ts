@@ -230,6 +230,27 @@ export class AuthService {
     });
   }
 
+  /**
+   * Change one's own password knowing the current one. Other sessions are logged out (same
+   * reasoning as a reset); the one making the change stays logged in.
+   */
+  async changePassword(auth: AuthContext, current: string, password: string): Promise<void> {
+    // Runs inside the request's DB context, which already carries app.user_id = this account, so
+    // the self RLS policy makes the row visible and writable.
+    const tx = this.db.tx;
+    const account = await tx.userAccount.findUniqueOrThrow({ where: { id: auth.userId } });
+    const ok = account.passwordHash ? await verifyPassword(account.passwordHash, current) : false;
+    if (!ok) throw new ApiError(HttpStatus.BAD_REQUEST, 'auth.wrong_password');
+    await tx.userAccount.update({
+      where: { id: auth.userId },
+      data: { passwordHash: await hashPassword(password) },
+    });
+    await tx.authSession.updateMany({
+      where: { userId: auth.userId, revokedAt: null, id: { not: auth.sessionId } },
+      data: { revokedAt: new Date() },
+    });
+  }
+
   private async listGyms(userId: string): Promise<GymSummary[]> {
     const rows = await this.db.join({ userId, gymId: null }, (tx) =>
       tx.gymRoleAssignment.findMany({ where: { userId }, include: { gym: true } }),
