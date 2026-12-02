@@ -147,6 +147,9 @@
       "expired": "El código ha caducado. Vuelve a escanear el QR de recepción.",
       "choose_person": "Elige quién entra.",
       "no_class": "Ahora mismo no hay ninguna clase abierta para ti."
+    },
+    "terms": {
+      "already_approved": "Esta versión ya estaba aprobada."
     }
   },
   "members": {
@@ -479,5 +482,31 @@
     "start": "Activar la cámara",
     "denied": "El permiso de cámara está bloqueado. Actívalo en los ajustes del navegador para esta web y vuelve a intentarlo.",
     "noCamera": "No se encontró ninguna cámara disponible en este dispositivo."
+  },
+  "terms": {
+    "title": "Condiciones y exoneración",
+    "help": "Cada cambio crea una versión nueva. Un borrador queda «Pendiente de revisión legal» y no se muestra a nadie hasta que lo apruebes. Al aprobar una versión nueva, todos deben aceptarla otra vez.",
+    "general": "Condiciones generales",
+    "planTitle": "Condiciones del plan",
+    "version": "Versión {{n}}",
+    "pendingReview": "Pendiente de revisión legal",
+    "approvedOn": "Aprobada el {{date}}",
+    "approve": "Aprobar y empezar a pedirla",
+    "approveConfirm": "Confirma que este texto ha sido revisado y aprobado legalmente. Desde ahora se pedirá a todos los alumnos y tutores. ¿Aprobar?",
+    "acceptances_one": "{{count}} aceptación registrada",
+    "acceptances_other": "{{count}} aceptaciones registradas",
+    "newVersion": "Nueva versión",
+    "newHelp": "Se guarda como borrador. El texto ya no se puede cambiar después: para corregirlo, crea otra versión.",
+    "docTitle": "Título",
+    "body": "Texto",
+    "saveDraft": "Guardar borrador",
+    "forYou": "Para ti",
+    "forMinor": "En nombre de {{name}} (menor a tu cargo)",
+    "remaining_one": "{{count}} pendiente",
+    "remaining_other": "{{count}} pendientes",
+    "checkbox": "He leído y acepto estas condiciones.",
+    "checkboxMinor": "He leído y acepto estas condiciones en nombre de {{name}}, menor a mi cargo, como su padre, madre o tutor legal.",
+    "confirm": "Se guardará tu aceptación con la fecha, la hora y la versión del texto. ¿Confirmar?",
+    "accept": "Aceptar"
   }
 }

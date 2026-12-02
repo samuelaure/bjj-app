@@ -69,6 +69,7 @@ model Gym {
   paymentMethods PaymentMethod[]
   checkinCodes   CheckinCode[]
   adjustments    MembershipAdjustment[]
+  termsDocuments TermsDocument[]
 
   @@map("gym")
 }
@@ -222,8 +223,9 @@ model MembershipPlan {
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
-  gym     Gym      @relation(fields: [gymId], references: [id])
+  gym     Gym             @relation(fields: [gymId], references: [id])
   members Person[]
+  terms   TermsDocument[]
 
   /// Target of composite foreign keys, so a row can only point at a plan of its own gym.
   @@unique([gymId, id])
@@ -261,18 +263,19 @@ model Person {
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz
   updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz
 
-  gym         Gym                    @relation(fields: [gymId], references: [id])
+  gym           Gym                    @relation(fields: [gymId], references: [id])
   /// Composite: the plan and the guardian must belong to the person's own gym (enforced by the FK,
   /// not only by RLS hiding other gyms' rows).
-  plan        MembershipPlan?        @relation(fields: [gymId, planId], references: [gymId, id], map: "person_plan_same_gym")
-  guardian    Person?                @relation("Guardian", fields: [gymId, guardianId], references: [gymId, id], map: "person_guardian_same_gym")
-  wards       Person[]               @relation("Guardian")
-  user        UserAccount?           @relation(fields: [userId], references: [id])
-  attendance  Attendance[]
-  payments    Payment[]
-  reports     PaymentReport[]
-  intents     ClassIntent[]
-  adjustments MembershipAdjustment[]
+  plan          MembershipPlan?        @relation(fields: [gymId, planId], references: [gymId, id], map: "person_plan_same_gym")
+  guardian      Person?                @relation("Guardian", fields: [gymId, guardianId], references: [gymId, id], map: "person_guardian_same_gym")
+  wards         Person[]               @relation("Guardian")
+  user          UserAccount?           @relation(fields: [userId], references: [id])
+  attendance    Attendance[]
+  payments      Payment[]
+  reports       PaymentReport[]
+  intents       ClassIntent[]
+  adjustments   MembershipAdjustment[]
+  termsAccepted TermsAcceptance[]
 
   @@unique([gymId, id])
   @@unique([gymId, userId])
@@ -508,4 +511,54 @@ model MembershipAdjustment {
 
   @@index([personId])
   @@map("membership_adjustment")
+}
+
+/// A version of the gym's general conditions, or of one plan's own conditions (planId set). The
+/// text is immutable once written: a change is a new version. Only "approved" versions are asked
+/// for — drafts stay "pending legal review" (the waiver must be approved by the gym's lawyer
+/// before it is shown to anyone; decided 2026-12-02).
+model TermsDocument {
+  id         String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId      String    @map("gym_id") @db.Uuid
+  planId     String?   @map("plan_id") @db.Uuid
+  version    Int
+  title      String
+  body       String
+  /// SHA-256 of title + body, stored with every acceptance.
+  bodyHash   String    @map("body_hash")
+  status     String    @default("draft")
+  createdBy  String    @map("created_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  approvedBy String?   @map("approved_by") @db.Uuid
+  approvedAt DateTime? @map("approved_at") @db.Timestamptz
+
+  gym         Gym               @relation(fields: [gymId], references: [id])
+  plan        MembershipPlan?   @relation(fields: [gymId, planId], references: [gymId, id], map: "terms_document_plan_same_gym")
+  acceptances TermsAcceptance[]
+
+  @@unique([gymId, id])
+  @@index([gymId, planId])
+  @@map("terms_document")
+}
+
+/// One acceptance, never changed or removed: who (login), for whom (themself, or a minor in their
+/// care), which version and text hash, when, from which IP and browser.
+model TermsAcceptance {
+  id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId      String   @map("gym_id") @db.Uuid
+  documentId String   @map("document_id") @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  personId   String   @map("person_id") @db.Uuid
+  version    Int
+  bodyHash   String   @map("body_hash")
+  acceptedAt DateTime @default(now()) @map("accepted_at") @db.Timestamptz
+  ip         String?
+  userAgent  String?  @map("user_agent")
+
+  document TermsDocument @relation(fields: [gymId, documentId], references: [gymId, id], map: "terms_acceptance_document_same_gym")
+  person   Person        @relation(fields: [gymId, personId], references: [gymId, id], map: "terms_acceptance_person_same_gym")
+
+  @@unique([documentId, personId])
+  @@index([gymId, personId])
+  @@map("terms_acceptance")
 }

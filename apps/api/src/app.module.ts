@@ -16,6 +16,7 @@ import { PaymentsModule } from './payments/payments.controller.js';
 import { DashboardModule } from './dashboard/dashboard.controller.js';
 import { PortalModule } from './portal/portal.controller.js';
 import { ScheduleModule } from './schedule/schedule.controller.js';
+import { TermsModule } from './terms/terms.controller.js';
 import { SettingsModule } from './settings/settings.controller.js';
 
 @Global()
@@ -44,6 +45,7 @@ class AuditModule {}
     SettingsModule,
     PortalModule,
     ScheduleModule,
+    TermsModule,
   ],
   controllers: [HealthController],
   providers: [
