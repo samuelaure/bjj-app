@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-rou
 import { ErrorMessage } from './components/ErrorMessage';
 import { LoginPage } from './features/auth/LoginPage';
 import { SetPasswordPage } from './features/auth/SetPasswordPage';
+import { SignupPage } from './features/signup/SignupPages';
 import { useMe } from './features/auth/session';
 import { AttendancePage } from './features/attendance/AttendancePage';
 import { RosterPage } from './features/attendance/RosterPage';
@@ -51,6 +52,8 @@ function Start() {
 const router = createBrowserRouter([
   // Reachable with or without a session: a staff member opens their setup link while logged out.
   { path: '/set-password', element: <SetPasswordPage /> },
+  // Public sign-up page: no session needed.
+  { path: '/registro/:slug', element: <SignupPage /> },
   {
     element: <RequireSession />,
     children: [

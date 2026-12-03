@@ -10,3 +10,4 @@ export * from './feedback.js';
 export * from './plan-changes.js';
 export * from './finance.js';
 export * from './notifications.js';
+export * from './signup.js';

@@ -19,6 +19,8 @@ import { api } from '../../lib/api';
 import { formatCents } from '../../lib/format';
 import { useRefreshPayments } from '../payments/PaymentsPage';
 import { StaffPage } from '../staff/StaffPage';
+import { SignupLinkCard } from '../signup/SignupPages';
+import { useSession } from '../auth/session';
 import { TimetableEditor } from './TimetableEditor';
 import { NotificationsTab } from './NotificationsTab';
 import { TermsEditor } from '../terms/TermsPages';
@@ -59,6 +61,7 @@ const LABEL: Record<
  */
 export function SettingsPage() {
   const { t } = useTranslation();
+  const me = useSession();
   const [params, setParams] = useSearchParams();
   const tab = (TABS as readonly string[]).includes(params.get('tab') ?? '')
     ? (params.get('tab') as Tab)
@@ -74,6 +77,7 @@ export function SettingsPage() {
       {tab === 'gym' && (
         <>
           <GymCard section="gym" />
+          {me.gym && <SignupLinkCard slug={me.gym.slug} />}
           <DemoData />
         </>
       )}

@@ -166,6 +166,10 @@
       "same_plan": "Ya tienes ese plan.",
       "request_pending": "Ya hay una solicitud de cambio pendiente.",
       "already_decided": "Esta solicitud ya estaba resuelta."
+    },
+    "signup": {
+      "terms_required": "Debes aceptar las condiciones para enviar la solicitud.",
+      "already_decided": "Esta solicitud ya estaba resuelta."
     }
   },
   "members": {
@@ -698,5 +702,36 @@
       "failed": "Error"
     }
   },
-  "auth": {}
+  "auth": {},
+  "signup": {
+    "title": "Apúntate",
+    "who": "¿Quién se apunta?",
+    "as": {
+      "adult": "Yo (adulto)",
+      "guardian": "Mis hijos (soy su tutor)"
+    },
+    "yourData": "Tus datos",
+    "guardianData": "Datos del padre, madre o tutor",
+    "kid": "Niño o niña {{n}}",
+    "addKid": "Añadir otro niño o niña",
+    "removeKid": "Quitar",
+    "plan": "Plan que te interesa",
+    "planUndecided": "Aún no lo sé",
+    "trial": "Quiero una clase de prueba",
+    "message": "¿Algo que debamos saber? (opcional)",
+    "acceptGuardian": "He leído y acepto estas condiciones en nombre de los menores que inscribo, como su padre, madre o tutor legal.",
+    "send": "Enviar solicitud",
+    "thanks": "¡Solicitud enviada!",
+    "thanksHelp": "{{gym}} revisará tu solicitud y te contactará para confirmar tu alta o tu clase de prueba.",
+    "requests_one": "{{count}} solicitud de alta",
+    "requests_other": "{{count}} solicitudes de alta",
+    "forKids": "para {{kids}}",
+    "wantsTrial": "quiere clase de prueba",
+    "approve": "Aprobar y dar de alta",
+    "discard": "Descartar",
+    "discardHelp": "Se borran los datos personales de la solicitud; solo queda constancia de que existió.",
+    "linkTitle": "Enlace de registro",
+    "linkHelp": "Compártelo o imprime el QR para el gimnasio y las redes. Las solicitudes llegan a Miembros para aprobarlas.",
+    "honeypot": "Web"
+  }
 }

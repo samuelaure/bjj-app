@@ -76,7 +76,7 @@ const ROUTES = {
   ],
   member: ['/', '/schedule'],
   guardian: ['/'],
-  anonymous: ['/', '/register'],
+  anonymous: ['/', '/registro/demo'],
 };
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
