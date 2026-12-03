@@ -104,10 +104,25 @@ export class PaymentsService {
     for (const x of adjustments) {
       add(x.personId, { month: fromDbDate(x.period).slice(0, 7), months: x.months });
     }
+    // Current or upcoming pause per person (live pauses ending this month or later).
+    const pauses = new Map<string, { from: string; until: string }>();
+    for (const x of adjustments) {
+      if (x.kind !== 'pause') continue;
+      const from = fromDbDate(x.period).slice(0, 7);
+      const until = addMonths(from, x.months - 1);
+      if (until < today.month) continue;
+      const cur = pauses.get(x.personId);
+      if (!cur || from < cur.from) pauses.set(x.personId, { from, until });
+    }
     return new Map(
       people.map((p) => [
         p.id,
         {
+          pause: pauses.get(p.id) ?? null,
+          pausedNow: (() => {
+            const z = pauses.get(p.id);
+            return z ? z.from <= today.month && today.month <= z.until : false;
+          })(),
           ...billingOf(
             { planId: p.planId, billingDay: p.billingDay, joinedOn: fromDbDate(p.joinedOn) },
             covers.get(p.id) ?? [],
@@ -307,11 +322,51 @@ export class PaymentsService {
       },
     });
     await this.audit.record({
-      entity: 'membership_adjustment',
-      entityId: row.id,
+      entity: 'person',
+      entityId: personId,
       action: 'pause',
-      after: input,
+      after: { adjustmentId: row.id, ...input },
     });
+  }
+
+  /**
+   * End a pause early. A pause that has not started is voided; one already running is voided and
+   * replaced by a pause for the months already elapsed (those stay owed-nothing).
+   */
+  async resume(auth: AuthContext, personId: string) {
+    const gymId = auth.gymId!;
+    const tx = this.db.tx;
+    const month = (await this.today(gymId)).month;
+    const pauses = await tx.membershipAdjustment.findMany({
+      where: { gymId, personId, kind: 'pause', voidedAt: null },
+    });
+    const open = pauses.filter(
+      (x) => addMonths(fromDbDate(x.period).slice(0, 7), x.months - 1) >= month,
+    );
+    if (open.length === 0) throw new ApiError(HttpStatus.BAD_REQUEST, 'payments.not_paused');
+    for (const x of open) {
+      const from = fromDbDate(x.period).slice(0, 7);
+      await tx.membershipAdjustment.update({
+        where: { id: x.id },
+        data: { voidedAt: new Date(), voidReason: 'resume' },
+      });
+      let elapsed = 0;
+      for (let m = from; m < month; m = addMonths(m, 1)) elapsed++;
+      if (elapsed > 0) {
+        await tx.membershipAdjustment.create({
+          data: {
+            gymId,
+            personId,
+            kind: 'pause',
+            period: x.period,
+            months: elapsed,
+            reason: x.reason,
+            createdBy: auth.userId,
+          },
+        });
+      }
+    }
+    await this.audit.record({ entity: 'person', entityId: personId, action: 'resume' });
   }
 
   async voidAdjustment(gymId: string, id: string, reason: string) {
@@ -324,10 +379,10 @@ export class PaymentsService {
       data: { voidedAt: new Date(), voidReason: reason },
     });
     await this.audit.record({
-      entity: 'membership_adjustment',
-      entityId: id,
-      action: 'void',
-      after: { reason },
+      entity: 'person',
+      entityId: row.personId,
+      action: row.kind === 'pause' ? 'pause_void' : 'waiver_void',
+      after: { adjustmentId: id, reason },
     });
   }
 
@@ -496,6 +551,12 @@ export class PaymentsController {
     @Body(new ZodPipe(pauseSchema)) body: PauseInput,
   ) {
     return this.payments.pause(auth, personId, body);
+  }
+
+  @Post('person/:personId/resume')
+  @HttpCode(204)
+  resume(@Auth() auth: AuthContext, @Param('personId', new ParseUUIDPipe()) personId: string) {
+    return this.payments.resume(auth, personId);
   }
 
   @Post('adjustments/:id/void')

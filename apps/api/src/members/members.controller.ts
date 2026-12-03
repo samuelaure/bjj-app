@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import {
   memberInputSchema,
+  type MemberEvent,
   type Belt,
   type GuardianInput,
   type Member,
@@ -29,7 +30,13 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { PaymentsModule, PaymentsService } from '../payments/payments.controller.js';
 
 const memberInclude = { plan: true, guardian: true } satisfies Prisma.PersonInclude;
-type Billing = { status: Member['paymentStatus']; nextDue: string | null; daysLate: number };
+type Billing = {
+  status: Member['paymentStatus'];
+  nextDue: string | null;
+  daysLate: number;
+  pause: { from: string; until: string } | null;
+  pausedNow: boolean;
+};
 type PersonRow = Prisma.PersonGetPayload<{ include: typeof memberInclude }>;
 
 /**
@@ -72,6 +79,32 @@ export class MembersService {
     const billing = await this.payments.billingFor(gymId, [row]);
     const extras = await this.payments.extrasFor(gymId, [row]);
     return toMember(row, billing.get(row.id)!, extras.get(row.id)!);
+  }
+
+  /** Every recorded change to the member, newest first: transitions and edits, with who did it. */
+  async history(gymId: string, id: string): Promise<MemberEvent[]> {
+    const tx = this.db.tx;
+    await this.findMember(gymId, id, true);
+    const rows = await tx.auditLog.findMany({
+      where: { gymId, entity: 'person', entityId: id },
+      orderBy: { at: 'desc' },
+      take: 200,
+    });
+    const actors = await tx.userAccount.findMany({
+      where: { id: { in: [...new Set(rows.map((r) => r.actorUserId).filter((x) => x !== null))] } },
+      select: { id: true, displayName: true },
+    });
+    const name = new Map(actors.map((a) => [a.id, a.displayName]));
+    return rows.map((r) => {
+      const after = (r.after ?? {}) as Record<string, unknown>;
+      const detail = typeof after.reason === 'string' ? after.reason : null;
+      return {
+        at: r.at.toISOString(),
+        action: r.action,
+        actorName: r.actorUserId ? (name.get(r.actorUserId) ?? null) : null,
+        detail,
+      };
+    });
   }
 
   /** Leaving the gym: archived, never deleted — payments and attendance stay history. */
@@ -147,7 +180,9 @@ export class MembersService {
     await this.audit.record({
       entity: 'person',
       entityId: id,
-      action: 'update',
+      // A kind change is its own explicit action in the UI (it changes guardian and conditions),
+      // so the history names it.
+      action: current.kind !== input.kind ? 'type_change' : 'update',
       before: snapshot(current),
       after: { ...memberFields(input), guardianId },
     });
@@ -275,6 +310,18 @@ function toMember(r: PersonRow, billing: Billing, x: Extras): Member {
     checkinToken: r.checkinToken,
     extras: x.extras,
     commitmentEndsOn: x.commitmentEndsOn,
+    pause: billing.pause,
+    membershipState: r.archivedAt
+      ? 'left'
+      : !r.planId
+        ? 'no_plan'
+        : billing.pausedNow
+          ? 'paused'
+          : billing.status === 'inactive'
+            ? 'inactive'
+            : billing.status === 'overdue'
+              ? 'overdue'
+              : 'active',
   };
 }
 
@@ -287,6 +334,12 @@ export class MembersController {
   @Roles('admin', 'reception', 'instructor')
   list(@Auth() auth: AuthContext, @Query('archived') archived?: string) {
     return this.members.list(auth.gymId!, archived === '1');
+  }
+
+  @Get('members/:id/history')
+  @Roles('admin', 'reception')
+  history(@Auth() auth: AuthContext, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.members.history(auth.gymId!, id);
   }
 
   @Post('members/:id/archive')
