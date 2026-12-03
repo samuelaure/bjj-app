@@ -11,6 +11,7 @@ import { SettingsPage } from './features/settings/SettingsPage';
 import { CheckinDisplayPage, CheckinPage } from './features/checkin/CheckinPages';
 import { SchedulePage } from './features/schedule/SchedulePage';
 import { InboxPage } from './features/feedback/FeedbackPages';
+import { FinancePage } from './features/finance/FinancePage';
 import { HomePage } from './features/home/HomePage';
 import { Layout, useAccess } from './features/home/Layout';
 import { MemberPage } from './features/members/MemberPage';
@@ -66,6 +67,7 @@ const router = createBrowserRouter([
           { path: 'settings', element: <SettingsPage /> },
           { path: 'schedule', element: <SchedulePage /> },
           { path: 'inbox', element: <InboxPage /> },
+          { path: 'finance', element: <FinancePage /> },
           { path: 'checkin', element: <CheckinPage /> },
           { path: 'checkin/display', element: <CheckinDisplayPage /> },
           { path: 'staff', element: <StaffPage /> },

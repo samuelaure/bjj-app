@@ -16,6 +16,8 @@ const BASE = process.env.BASE ?? 'http://localhost:5173';
 const OUT = process.env.OUT ?? 'screenshots';
 const LOGINS = JSON.parse(readFileSync(process.env.LOGINS, 'utf8'));
 const ONLY = process.env.ONLY?.split(',');
+/** Only routes whose path or name contains one of these (comma-separated). */
+const MATCH = process.env.MATCH?.split(',');
 const WIDTHS = [
   { name: 'm', width: 390, height: 844 },
   { name: 'd', width: 1280, height: 860 },
@@ -110,6 +112,7 @@ for (const [role, routes] of Object.entries(ROUTES)) {
       // capture an overlay opened by clicking the first button with that accessible name.
       const spec = typeof r === 'object' ? r : { path: r };
       const path = typeof spec.path === 'function' ? await spec.path(api) : spec.path;
+      if (MATCH && !MATCH.some((m) => path.includes(m) || spec.name?.includes(m))) continue;
       // 'load' + a short settle, not 'networkidle': Vite's HMR socket and polling screens (the
       // reception QR refetches every 30 s) can keep the network busy and hang the run.
       try {
