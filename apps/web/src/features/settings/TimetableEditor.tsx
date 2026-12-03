@@ -9,6 +9,7 @@ import {
   type TimetableInput,
 } from '@bjj/shared';
 import { ErrorMessage } from '../../components/ErrorMessage';
+import { Modal, useConfirm } from '../../components/ui';
 import { api } from '../../lib/api';
 import { formatMinutes } from '../../lib/format';
 
@@ -38,42 +39,44 @@ export function TimetableEditor() {
           <div key={d}>
             <h3 className="text-sm font-medium text-slate-500">{t(`weekday.${d}`)}</h3>
             <ul className="divide-y divide-slate-100">
-              {day.map((c) =>
-                editing === c.id ? (
-                  <li key={c.id} className="py-2">
-                    <ClassForm cls={c} onDone={() => setEditing(null)} />
-                  </li>
-                ) : (
-                  <li key={c.id}>
-                    <button
-                      type="button"
-                      className="flex w-full items-baseline gap-2 py-2 text-left"
-                      onClick={() => setEditing(c.id)}
-                    >
-                      <span className="w-24 shrink-0 text-sm tabular-nums">
-                        {formatMinutes(c.startMinute)}
-                        {' – '}
-                        {formatMinutes(c.endMinute)}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate font-medium">{c.name}</span>
-                      <span className="truncate text-xs text-slate-500">
-                        {c.instructorName ?? ''}
-                      </span>
-                    </button>
-                  </li>
-                ),
-              )}
+              {day.map((c) => (
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    className="flex w-full items-baseline gap-2 py-2 text-left"
+                    onClick={() => setEditing(c.id)}
+                  >
+                    <span className="w-24 shrink-0 text-sm tabular-nums">
+                      {formatMinutes(c.startMinute)}
+                      {' – '}
+                      {formatMinutes(c.endMinute)}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate font-medium">{c.name}</span>
+                    <span className="truncate text-xs text-slate-500">
+                      {c.instructorName ?? ''}
+                    </span>
+                  </button>
+                </li>
+              ))}
             </ul>
           </div>
         );
       })}
-      {editing === 'new' ? (
-        <ClassForm cls={null} onDone={() => setEditing(null)} />
-      ) : (
-        <button type="button" className="btn-secondary" onClick={() => setEditing('new')}>
-          {t('timetable.add')}
-        </button>
-      )}
+      <button type="button" className="btn-primary self-start" onClick={() => setEditing('new')}>
+        {t('timetable.add')}
+      </button>
+      <Modal
+        open={editing !== null}
+        title={editing === 'new' ? t('timetable.add') : t('timetable.edit')}
+        onClose={() => setEditing(null)}
+      >
+        {editing !== null && (
+          <ClassForm
+            cls={list.data?.find((x) => x.id === editing) ?? null}
+            onDone={() => setEditing(null)}
+          />
+        )}
+      </Modal>
       <ErrorMessage error={list.error} />
     </div>
   );
@@ -108,9 +111,10 @@ function ClassForm({ cls, onDone }: { cls: TimetableClass | null; onDone: () => 
     onSuccess: done,
   });
   const id = cls?.id ?? 'new';
+  const { ask, dialog } = useConfirm();
   return (
     <form
-      className="flex flex-col gap-2 rounded-lg bg-slate-50 p-3"
+      className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
         save.mutate({
@@ -243,13 +247,18 @@ function ClassForm({ cls, onDone }: { cls: TimetableClass | null; onDone: () => 
           className="btn-secondary text-red-700"
           disabled={remove.isPending}
           onClick={() => {
-            if (window.confirm(t('timetable.removeConfirm'))) remove.mutate();
+            void ask({
+              title: t('timetable.remove'),
+              body: t('timetable.removeConfirm'),
+              confirm: t('timetable.remove'),
+            }).then((ok) => ok && remove.mutate());
           }}
         >
           {t('timetable.remove')}
         </button>
       )}
       <ErrorMessage error={save.error ?? remove.error ?? staff.error} />
+      {dialog}
     </form>
   );
 }

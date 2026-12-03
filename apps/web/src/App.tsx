@@ -13,7 +13,7 @@ import { SchedulePage } from './features/schedule/SchedulePage';
 import { InboxPage } from './features/feedback/FeedbackPages';
 import { HomePage } from './features/home/HomePage';
 import { Layout, useAccess } from './features/home/Layout';
-import { MemberFormPage } from './features/members/MemberFormPage';
+import { MemberPage } from './features/members/MemberPage';
 import { MembersPage } from './features/members/MembersPage';
 import { PaymentsPage } from './features/payments/PaymentsPage';
 import { PlatformPage } from './features/platform/PlatformPage';
@@ -59,8 +59,8 @@ const router = createBrowserRouter([
           { index: true, element: <Start /> },
           { path: 'attendance/:scheduleId', element: <RosterPage /> },
           { path: 'members', element: <MembersPage /> },
-          { path: 'members/new', element: <MemberFormPage /> },
-          { path: 'members/:id', element: <MemberFormPage /> },
+          { path: 'members/new', element: <MembersPage creating /> },
+          { path: 'members/:id', element: <MemberPage /> },
           { path: 'payments', element: <PaymentsPage /> },
           { path: 'summary', element: <DashboardPage /> },
           { path: 'settings', element: <SettingsPage /> },

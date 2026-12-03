@@ -17,7 +17,8 @@
     "more": "Más",
     "retry": "Reintentar",
     "view": "Ver",
-    "close": "Cerrar"
+    "close": "Cerrar",
+    "continue": "Continuar"
   },
   "login": {
     "title": "Iniciar sesión",
@@ -51,7 +52,8 @@
     "dashboard": "Resumen",
     "settings": "Ajustes",
     "portal": "Mi cuenta",
-    "schedule": "Horario"
+    "schedule": "Horario",
+    "finance": "Finanzas"
   },
   "roles": {
     "admin": "Administración",
@@ -73,7 +75,9 @@
     "edit": "Editar",
     "remove": "Dar de baja del equipo",
     "removeConfirm": "Dejará de poder entrar en el gimnasio. Su historial se conserva. ¿Dar de baja?",
-    "rolesRequired": "Elige al menos una función."
+    "rolesRequired": "Elige al menos una función.",
+    "editTitle": "Editar miembro del equipo",
+    "addTitle": "Añadir persona al equipo"
   },
   "platform": {
     "title": "Gimnasios",
@@ -162,7 +166,7 @@
   },
   "members": {
     "title": "Miembros",
-    "new": "Nuevo miembro",
+    "new": "Nuevo alumno",
     "editTitle": "Editar miembro",
     "searchPlaceholder": "Buscar por nombre, teléfono o tutor",
     "filterAll": "Todos",
@@ -209,7 +213,27 @@
     "portalExisting": "Esa cuenta ya tenía contraseña: puede entrar directamente.",
     "portalActive": "Tiene acceso al portal.",
     "qr": "QR personal (para imprimir)",
-    "printQr": "Imprimir"
+    "printQr": "Imprimir",
+    "colName": "Nombre",
+    "colStatus": "Estado de pago",
+    "changeType": "Cambiar tipo de alumno",
+    "toKidWarn": "Pasará a ser niño o niña: necesita un tutor (obligatorio), su cinturón pasa a la progresión infantil y las condiciones las aceptará el tutor en su nombre.",
+    "toAdultWarn": "Pasará a ser adulto: deja de tener tutor y su cinturón pasa a la progresión de adultos. Si tiene acceso al portal por su tutor, necesitará su propio acceso y aceptar las condiciones él mismo.",
+    "leaveTitle": "Dar de baja",
+    "leave": "Dar de baja",
+    "actPause": "Pausar o congelar",
+    "actChangePlan": "Cambiar plan",
+    "actAssignPlan": "Asignar plan",
+    "actResume": "Reanudar",
+    "resumeConfirm": "La pausa termina hoy: desde este mes vuelve a pagar su cuota. Los meses ya pausados no se cobran.",
+    "actCharge": "Registrar pago",
+    "pausedRange": "En pausa de {{from}} a {{until}}",
+    "data": "Datos",
+    "joinedOn": "Alta",
+    "billing": "Cobros",
+    "billingDayShort": "Día de pago",
+    "timeline": "Historial de la membresía",
+    "timelineEmpty": "Sin cambios registrados todavía. Aquí aparecerán altas, pausas, reactivaciones y bajas."
   },
   "belts": {
     "white": "Blanco",
@@ -306,7 +330,8 @@
     "pauseHelp": "Meses completos sin cuota. Se ven en el historial.",
     "pauseFrom": "Desde el mes",
     "pauseMonths": "Número de meses",
-    "actions": "Membresía"
+    "actions": "Membresía",
+    "lastPaymentCol": "Último pago"
   },
   "dashboard": {
     "title": "Resumen",
@@ -371,7 +396,7 @@
     "insuranceHelp": "Déjalo vacío si no hay seguro.",
     "saved": "Guardado.",
     "methodKind": "Tipo",
-    "editMethod": "Editar",
+    "editMethod": "Editar método de pago",
     "classesPerWeek": "Clases por semana (opcional)",
     "classesPerWeekHelp": "Solo informativo por ahora; aún no limita las reservas.",
     "team": "Equipo",
@@ -382,7 +407,18 @@
     "registration": "Matrícula (€, pago único)",
     "commitment": "Permanencia mínima (meses)",
     "commitmentNone": "Sin permanencia",
-    "commitmentShort": "{{count}} meses de permanencia"
+    "commitmentShort": "{{count}} meses de permanencia",
+    "editPlan": "Editar plan",
+    "tabGym": "Gimnasio",
+    "tabPlans": "Planes y cobros",
+    "tabMethods": "Métodos de pago",
+    "tabTeam": "Equipo",
+    "tabTimetable": "Horario",
+    "tabTerms": "Condiciones",
+    "tabNotifications": "Notificaciones",
+    "notificationsSoon": "Los avisos por correo se configuran aquí.",
+    "notificationsSoonHint": "Disponible en el próximo bloque: invitaciones, recordatorios de pago y confirmaciones.",
+    "amounts": "Importes"
   },
   "portal": {
     "title": "Mi cuenta",
@@ -479,7 +515,8 @@
     "instructor": "Instructor",
     "capacity": "Aforo (opcional)",
     "remove": "Eliminar del horario",
-    "removeConfirm": "La clase desaparece del horario. Las asistencias pasadas se conservan. ¿Eliminar?"
+    "removeConfirm": "La clase desaparece del horario. Las asistencias pasadas se conservan. ¿Eliminar?",
+    "edit": "Editar clase"
   },
   "weekday": {
     "1": "Lunes",
@@ -558,5 +595,30 @@
     "approve": "Aprobar",
     "reject": "Rechazar",
     "rejectNote": "Motivo"
+  },
+  "ui": {
+    "loading": "Cargando…"
+  },
+  "membershipState": {
+    "active": "Activa",
+    "paused": "En pausa",
+    "overdue": "Atrasada",
+    "inactive": "Inactiva",
+    "left": "De baja",
+    "no_plan": "Sin plan"
+  },
+  "memberEvent": {
+    "create": "Alta",
+    "update": "Datos actualizados",
+    "type_change": "Cambio de tipo de alumno",
+    "archive": "Baja",
+    "restore": "Reactivada (sin plan)",
+    "reactivate": "Membresía reactivada",
+    "pause": "Pausa",
+    "resume": "Pausa terminada",
+    "pause_void": "Pausa anulada",
+    "waiver_void": "«No cobrado» anulado",
+    "portal_access": "Acceso al portal creado",
+    "profile_update": "El alumno actualizó sus datos"
   }
 }
