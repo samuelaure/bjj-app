@@ -13,6 +13,8 @@ import {
   type ReportRow,
 } from '@bjj/shared';
 import { ErrorMessage } from '../../components/ErrorMessage';
+import { EmptyState, Loading, Modal } from '../../components/ui';
+import { Link } from 'react-router';
 import { api } from '../../lib/api';
 import { formatCents, formatDate, formatMonth, matches, sortPeople } from '../../lib/format';
 import { SORT_LABEL, useSort } from '../../components/SortSelect';
@@ -54,7 +56,7 @@ export function PaymentsPage() {
   // Default keeps the desk's order (overdue first); name/belt sorts are on request.
   const [sort, setSort] = useSort('payments', 'name-asc');
   const [byStatus, setByStatus] = useState(true);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<DeskEntry | null>(null);
   const refresh = useRefreshPayments();
   const done = async () => {
     setOpen(null);
@@ -136,65 +138,94 @@ export function PaymentsPage() {
       </div>
 
       <ErrorMessage error={desk.error} />
-      {desk.data && visible.length === 0 && (
-        <p className="py-8 text-center text-slate-500">{t('payments.noneInFilter')}</p>
-      )}
+      {desk.isPending && <Loading />}
+      {desk.data && visible.length === 0 && <EmptyState title={t('payments.noneInFilter')} />}
 
-      <ul className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white">
-        {visible.map((e) => (
-          <li key={e.personId} className="flex flex-col gap-2 px-3 py-3">
-            <div className="flex items-center gap-3">
-              <span
-                className={`size-2.5 shrink-0 rounded-full ${STATUS_DOT[e.status]}`}
-                role="img"
-                aria-label={t(`payStatus.${e.status}`)}
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">
-                  {e.firstName} {e.lastName}
-                </span>
-                <span
-                  className={`block truncate text-sm ${e.status === 'overdue' ? 'text-red-700' : 'text-slate-500'}`}
-                >
-                  {e.nextDue
-                    ? t(
-                        e.status === 'overdue' || e.status === 'inactive'
-                          ? 'payments.overdueSince'
-                          : 'payments.dueOn',
-                        { date: formatDate(e.nextDue) },
-                      )
-                    : t('payments.noPlanHint')}
-                  {e.daysLate > 0 && ` · ${t('payments.daysLate', { count: e.daysLate })}`}
-                </span>
-              </span>
-              {
-                <button
-                  type="button"
-                  className={e.status === 'paid' ? 'btn-secondary text-sm' : 'btn-primary text-sm'}
-                  onClick={() => setOpen(open === e.personId ? null : e.personId)}
-                >
-                  {t('payments.charge')}
-                </button>
-              }
-            </div>
-            {e.lastPayment && (
-              <p className="pl-5 text-xs text-slate-500">
-                {t('payments.lastPayment', {
-                  date: formatDate(e.lastPayment.paidOn),
-                  amount: formatCents(e.lastPayment.amountCents),
-                })}
-                {e.lastPayment.methodName && ` · ${e.lastPayment.methodName}`}
-              </p>
-            )}
-            {open === e.personId && <ChargeForm entry={e} onDone={done} />}
-          </li>
-        ))}
-      </ul>
+      {visible.length > 0 && (
+        <>
+          {/* Phone */}
+          <ul className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white md:hidden">
+            {visible.map((e) => (
+              <li key={e.personId} className="flex flex-col gap-2 px-3 py-3">
+                <div className="flex items-center gap-3">
+                  <span
+                    className={`size-2.5 shrink-0 rounded-full ${STATUS_DOT[e.status]}`}
+                    role="img"
+                    aria-label={t(`payStatus.${e.status}`)}
+                  />
+                  <Link to={`/members/${e.personId}`} className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">
+                      {e.firstName} {e.lastName}
+                    </span>
+                    <DueLine entry={e} />
+                  </Link>
+                  <ChargeButton entry={e} onClick={() => setOpen(e)} />
+                </div>
+                {e.lastPayment && <LastPayment entry={e} className="pl-5" />}
+              </li>
+            ))}
+          </ul>
+          {/* Desktop */}
+          <div className="hidden max-h-[calc(100dvh-16rem)] overflow-auto rounded-xl border border-slate-200 bg-white md:block">
+            <table className="w-full text-left text-sm">
+              <thead className="sticky top-0 z-10 bg-slate-100 text-xs tracking-wide text-slate-600 uppercase">
+                <tr>
+                  <th className="px-4 py-3 font-medium">{t('members.colName')}</th>
+                  <th className="px-4 py-3 font-medium">{t('members.colStatus')}</th>
+                  <th className="px-4 py-3 font-medium">{t('portal.nextDue')}</th>
+                  <th className="px-4 py-3 font-medium">{t('members.plan')}</th>
+                  <th className="px-4 py-3 font-medium">{t('payments.lastPaymentCol')}</th>
+                  <th className="px-4 py-3" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {visible.map((e) => (
+                  <tr key={e.personId} className="hover:bg-slate-50">
+                    <td className="px-4 py-2.5">
+                      <Link to={`/members/${e.personId}`} className="font-medium hover:underline">
+                        {e.firstName} {e.lastName}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <span className="inline-flex items-center gap-2">
+                        <span
+                          className={`size-2.5 rounded-full ${STATUS_DOT[e.status]}`}
+                          aria-hidden
+                        />
+                        {t(`payStatus.${e.status}`)}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <DueLine entry={e} />
+                    </td>
+                    <td className="px-4 py-2.5 text-slate-600">
+                      {e.planName ?? t('members.noPlan')}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      {e.lastPayment ? <LastPayment entry={e} /> : '—'}
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <ChargeButton entry={e} onClick={() => setOpen(e)} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      <Modal
+        open={open !== null}
+        title={open ? `${t('payments.chargeTitle')} · ${open.firstName} ${open.lastName}` : ''}
+        onClose={() => setOpen(null)}
+      >
+        {open && <ChargeForm entry={open} onDone={done} />}
+      </Modal>
     </section>
   );
 }
 
-function ChargeForm(props: { entry: DeskEntry; onDone: () => Promise<void> }) {
+export function ChargeForm(props: { entry: DeskEntry; onDone: () => Promise<void> }) {
   const { t } = useTranslation();
   const methods = useMethods();
   const [euros, setEuros] = useState(((props.entry.feeCents ?? 0) / 100).toString());
@@ -228,8 +259,7 @@ function ChargeForm(props: { entry: DeskEntry; onDone: () => Promise<void> }) {
   const months = (props.entry.periodMonths ?? 1) * periods;
   const from = props.entry.nextDue ? formatMonth(props.entry.nextDue.slice(0, 7)) : '';
   return (
-    <form onSubmit={submit} className="flex flex-col gap-2 rounded-lg bg-slate-50 p-3">
-      <p className="text-sm font-medium">{t('payments.chargeTitle')}</p>
+    <form onSubmit={submit} className="flex flex-col gap-3">
       <div className="grid grid-cols-2 gap-2">
         <div>
           <label className="label" htmlFor={`con-${props.entry.personId}`}>
@@ -531,5 +561,45 @@ function PlanChangesToReview() {
       </ul>
       <ErrorMessage error={decide.error} />
     </div>
+  );
+}
+
+function DueLine({ entry: e }: { entry: DeskEntry }) {
+  const { t } = useTranslation();
+  const late = e.status === 'overdue' || e.status === 'inactive';
+  return (
+    <span className={`block truncate text-sm ${late ? 'text-red-700' : 'text-slate-500'}`}>
+      {e.nextDue
+        ? t(late ? 'payments.overdueSince' : 'payments.dueOn', { date: formatDate(e.nextDue) })
+        : t('payments.noPlanHint')}
+      {e.daysLate > 0 && ` · ${t('payments.daysLate', { count: e.daysLate })}`}
+    </span>
+  );
+}
+
+function LastPayment({ entry: e, className = '' }: { entry: DeskEntry; className?: string }) {
+  const { t } = useTranslation();
+  if (!e.lastPayment) return null;
+  return (
+    <p className={`text-xs text-slate-500 ${className}`}>
+      {t('payments.lastPayment', {
+        date: formatDate(e.lastPayment.paidOn),
+        amount: formatCents(e.lastPayment.amountCents),
+      })}
+      {e.lastPayment.methodName && ` · ${e.lastPayment.methodName}`}
+    </p>
+  );
+}
+
+function ChargeButton({ entry: e, onClick }: { entry: DeskEntry; onClick: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      className={e.status === 'paid' ? 'btn-secondary text-sm' : 'btn-primary text-sm'}
+      onClick={onClick}
+    >
+      {t('payments.charge')}
+    </button>
   );
 }

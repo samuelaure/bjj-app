@@ -22,8 +22,11 @@ export function useAccess() {
 }
 
 /**
- * Phone first: a slim header and a bottom tab bar within thumb reach, padded for the iPhone home
- * indicator (viewport-fit=cover in index.html makes env(safe-area-inset-*) non-zero).
+ * Phone: slim header + bottom tab bar within thumb reach, padded for the iPhone home indicator
+ * (viewport-fit=cover makes env(safe-area-inset-*) non-zero). Desktop (md+): a fixed sidebar with
+ * every section for the role, the usual layout of gym management apps — the phone column
+ * stretched to 1280 px with a bottom bar looked broken (screenshots, 2026-12-02).
+ * `primary` items go in the bottom bar (max 5); the rest only in the sidebar and in-page links.
  */
 export function Layout() {
   const { t } = useTranslation();
@@ -35,27 +38,118 @@ export function Layout() {
     onSettled: () => setMe(null),
   });
 
-  const tabs: Array<{ to: string; label: string; icon: ReactNode; show: boolean }> = [
-    { to: '/', label: t('nav.attendance'), icon: <IconCheck />, show: access.staff },
-    { to: '/members', label: t('nav.members'), icon: <IconPeople />, show: access.staff },
-    { to: '/payments', label: t('nav.payments'), icon: <IconEuro />, show: access.desk },
-    { to: '/summary', label: t('nav.dashboard'), icon: <IconChart />, show: access.admin },
-    { to: '/', label: t('nav.portal'), icon: <IconPeople />, show: access.member && !access.staff },
+  const items: Array<{
+    to: string;
+    label: string;
+    icon: ReactNode;
+    show: boolean;
+    primary: boolean;
+  }> = [
+    { to: '/', label: t('nav.attendance'), icon: <IconCheck />, show: access.staff, primary: true },
+    {
+      to: '/members',
+      label: t('nav.members'),
+      icon: <IconPeople />,
+      show: access.staff,
+      primary: true,
+    },
+    {
+      to: '/payments',
+      label: t('nav.payments'),
+      icon: <IconEuro />,
+      show: access.desk,
+      primary: true,
+    },
+    {
+      to: '/summary',
+      label: t('nav.dashboard'),
+      icon: <IconChart />,
+      show: access.admin,
+      primary: true,
+    },
+    {
+      to: '/finance',
+      label: t('nav.finance'),
+      icon: <IconChart />,
+      show: access.admin && FINANCE,
+      primary: false,
+    },
+    {
+      to: '/schedule',
+      label: t('nav.schedule'),
+      icon: <IconCheck />,
+      show: access.staff,
+      primary: false,
+    },
+    {
+      to: '/inbox',
+      label: t('attendance.inboxLink'),
+      icon: <IconTeam />,
+      show: access.admin || access.instructor,
+      primary: false,
+    },
+    {
+      to: '/',
+      label: t('nav.portal'),
+      icon: <IconPeople />,
+      show: access.member && !access.staff,
+      primary: true,
+    },
     {
       to: '/schedule',
       label: t('nav.schedule'),
       icon: <IconCheck />,
       show: access.member && !access.staff,
+      primary: true,
     },
-    { to: '/settings', label: t('nav.settings'), icon: <IconTeam />, show: access.admin },
-    { to: '/platform', label: t('nav.platform'), icon: <IconBuilding />, show: access.platform },
+    {
+      to: '/settings',
+      label: t('nav.settings'),
+      icon: <IconTeam />,
+      show: access.admin,
+      primary: true,
+    },
+    {
+      to: '/platform',
+      label: t('nav.platform'),
+      icon: <IconBuilding />,
+      show: access.platform,
+      primary: true,
+    },
   ];
-  const visibleTabs = tabs.filter((tab) => tab.show);
+  const visible = items.filter((i) => i.show);
+  const bottom = visible.filter((i) => i.primary).slice(0, 5);
+  const link = (active: boolean) =>
+    `flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium ${active ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'}`;
 
   return (
     <div className="min-h-dvh bg-slate-50 pt-[env(safe-area-inset-top)]">
       <InstallHint />
-      <header className="flex items-center gap-2 border-b border-slate-200 bg-white px-4 py-2">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col gap-1 border-r border-slate-200 bg-white p-3 md:flex">
+        <p className="truncate px-3 py-3 font-semibold">{me.gym?.name ?? t('app.name')}</p>
+        <nav className="flex flex-1 flex-col gap-1">
+          {visible.map((i) => (
+            <NavLink
+              key={i.to + i.label}
+              to={i.to}
+              end={i.to === '/'}
+              className={({ isActive }) => link(isActive)}
+            >
+              {i.icon}
+              {i.label}
+            </NavLink>
+          ))}
+        </nav>
+        <p className="truncate px-3 text-xs text-slate-500">{me.user.displayName}</p>
+        <button
+          type="button"
+          className="btn-ghost justify-start text-sm"
+          onClick={() => logout.mutate()}
+        >
+          {t('actions.logout')}
+        </button>
+      </aside>
+      <header className="flex items-center gap-2 border-b border-slate-200 bg-white px-4 py-2 md:hidden">
         <span className="mr-auto truncate font-semibold">{me.gym?.name ?? t('app.name')}</span>
         <button
           type="button"
@@ -65,14 +159,16 @@ export function Layout() {
           {t('actions.logout')}
         </button>
       </header>
-      <main className="mx-auto max-w-2xl px-4 pt-3 pb-[calc(6rem+env(safe-area-inset-bottom))]">
-        <Outlet />
-      </main>
-      {visibleTabs.length > 0 && (
-        <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]">
+      <div className="md:pl-60">
+        <main className="mx-auto max-w-2xl px-4 pt-3 pb-[calc(6rem+env(safe-area-inset-bottom))] md:max-w-5xl md:px-8 md:pt-6 md:pb-10">
+          <Outlet />
+        </main>
+      </div>
+      {bottom.length > 0 && (
+        <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
           <ul className="mx-auto flex max-w-2xl">
-            {visibleTabs.map((tab) => (
-              <li key={tab.to} className="flex-1">
+            {bottom.map((tab) => (
+              <li key={tab.to + tab.label} className="flex-1">
                 <NavLink
                   to={tab.to}
                   end={tab.to === '/'}
@@ -91,6 +187,9 @@ export function Layout() {
     </div>
   );
 }
+
+/** Finance panel (block F) — off until that route exists. */
+const FINANCE = false;
 
 const iconProps = {
   viewBox: '0 0 24 24',

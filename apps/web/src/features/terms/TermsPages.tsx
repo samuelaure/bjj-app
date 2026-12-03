@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AcceptTerms, PendingTerms, Plan, TermsDoc, TermsInput } from '@bjj/shared';
 import { ErrorMessage } from '../../components/ErrorMessage';
+import { Modal, useConfirm } from '../../components/ui';
 import { api } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { TERMS_DRAFT, TERMS_TITLE } from './template';
@@ -49,7 +50,6 @@ export function TermsEditor() {
                       : t('terms.pendingReview')}
                   </span>
                 </button>
-                {open === d.id && <DocView doc={d} />}
               </div>
             ))}
             {writing === s.key ? (
@@ -67,12 +67,26 @@ export function TermsEditor() {
         );
       })}
       <ErrorMessage error={docs.error ?? plans.error} />
+      <Modal
+        open={open !== null}
+        title={(() => {
+          const d = docs.data?.find((x) => x.id === open);
+          return d ? `${d.title} · ${t('terms.version', { n: d.version })}` : '';
+        })()}
+        onClose={() => setOpen(null)}
+        wide
+      >
+        {docs.data?.find((x) => x.id === open) && (
+          <DocView doc={docs.data.find((x) => x.id === open)!} />
+        )}
+      </Modal>
     </div>
   );
 }
 
 function DocView({ doc }: { doc: TermsDoc }) {
   const { t } = useTranslation();
+  const { ask, dialog } = useConfirm();
   const qc = useQueryClient();
   const approve = useMutation({
     mutationFn: () =>
@@ -80,7 +94,7 @@ function DocView({ doc }: { doc: TermsDoc }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
   });
   return (
-    <div className="flex flex-col gap-2 rounded-lg bg-slate-50 p-3">
+    <div className="flex flex-col gap-3">
       <p className="font-medium">{doc.title}</p>
       <p className="max-h-64 overflow-y-auto text-sm whitespace-pre-wrap">{doc.body}</p>
       {doc.status === 'approved' ? (
@@ -92,14 +106,23 @@ function DocView({ doc }: { doc: TermsDoc }) {
           type="button"
           className="btn-primary"
           disabled={approve.isPending}
-          onClick={() => {
-            if (window.confirm(t('terms.approveConfirm'))) approve.mutate();
+          onClick={async () => {
+            if (
+              await ask({
+                title: t('terms.approve'),
+                body: t('terms.approveConfirm'),
+                confirm: t('terms.approve'),
+                danger: false,
+              })
+            )
+              approve.mutate();
           }}
         >
           {t('terms.approve')}
         </button>
       )}
       <ErrorMessage error={approve.error} />
+      {dialog}
     </div>
   );
 }
@@ -120,7 +143,7 @@ function NewVersion(props: { planId: string | null; from: TermsDoc | null; onDon
   });
   return (
     <form
-      className="flex flex-col gap-2 rounded-lg bg-slate-50 p-3"
+      className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
         save.mutate({ planId: props.planId, title, body });
@@ -166,6 +189,7 @@ function NewVersion(props: { planId: string | null; from: TermsDoc | null; onDon
  */
 export function TermsGate({ pending }: { pending: PendingTerms[] }) {
   const { t } = useTranslation();
+  const { ask, dialog } = useConfirm();
   const qc = useQueryClient();
   const current = pending[0]!;
   const [checked, setChecked] = useState(false);
@@ -205,8 +229,15 @@ export function TermsGate({ pending }: { pending: PendingTerms[] }) {
         type="button"
         className="btn-primary"
         disabled={!checked || accept.isPending}
-        onClick={() => {
-          if (window.confirm(t('terms.confirm'))) {
+        onClick={async () => {
+          if (
+            await ask({
+              title: t('terms.accept'),
+              body: t('terms.confirm'),
+              confirm: t('terms.accept'),
+              danger: false,
+            })
+          ) {
             accept.mutate({
               documentId: current.documentId,
               personId: current.personId,
@@ -218,6 +249,7 @@ export function TermsGate({ pending }: { pending: PendingTerms[] }) {
         {t('terms.accept')}
       </button>
       <ErrorMessage error={accept.error} />
+      {dialog}
     </section>
   );
 }

@@ -136,6 +136,24 @@ export type Member = {
   extras: ExtraCharges;
   /** End of the current plan's minimum stay, when it has one and it has not ended. */
   commitmentEndsOn: string | null;
+  /**
+   * Membership state for the actions offered (a state machine, not fixed buttons): active,
+   * paused (a pause covers this month), overdue, inactive, left (archived), no_plan.
+   */
+  membershipState: MembershipState;
+  /** Current or upcoming pause: first and last month (YYYY-MM). */
+  pause: { from: string; until: string } | null;
+};
+
+export type MembershipState = 'active' | 'paused' | 'overdue' | 'inactive' | 'left' | 'no_plan';
+
+/** One line of a member's history: every membership transition and record change. */
+export type MemberEvent = {
+  at: string;
+  action: string;
+  actorName: string | null;
+  /** Free text from the action (a reason), when there is one. */
+  detail: string | null;
 };
 
 export const PLAN_PERIODS = [1, 3, 6, 12] as const;

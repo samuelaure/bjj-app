@@ -208,3 +208,39 @@ describe('plans, insurance and registration', () => {
     expect(m.commitmentEndsOn).not.toBeNull();
   });
 });
+
+describe('membership state machine', () => {
+  it('active → paused → resumed, each transition in the member history', async () => {
+    const id = await memberJoined('Tomás', 0);
+    const a = await loginAs(app, 'admin@a.test');
+    await a
+      .post('/api/payments')
+      .send({ personId: id, methodId: cash, amountCents: 5000 })
+      .expect(201);
+    let m = (await a.get(`/api/members/${id}`).expect(200)).body as Member;
+    expect(m.membershipState).toBe('active');
+    await a.post(`/api/payments/person/${id}/resume`).expect(400);
+    await a
+      .post(`/api/payments/person/${id}/pause`)
+      .send({ from: today.month, months: 2, reason: 'Lesión de rodilla' })
+      .expect(204);
+    m = (await a.get(`/api/members/${id}`).expect(200)).body as Member;
+    expect(m).toMatchObject({
+      membershipState: 'paused',
+      pause: { from: today.month, until: addMonths(today.month, 1) },
+    });
+    await a.post(`/api/payments/person/${id}/resume`).expect(204);
+    m = (await a.get(`/api/members/${id}`).expect(200)).body as Member;
+    expect(m.membershipState).toBe('active');
+    expect(m.pause).toBeNull();
+    const history = (await a.get(`/api/members/${id}/history`).expect(200)).body as Array<{
+      action: string;
+      detail: string | null;
+    }>;
+    expect(history.map((h) => h.action).slice(0, 2)).toEqual(['resume', 'pause']);
+    expect(history[1]!.detail).toBe('Lesión de rodilla');
+    await a.post(`/api/members/${id}/archive`).expect(201);
+    m = (await a.get(`/api/members/${id}`).expect(200)).body as Member;
+    expect(m.membershipState).toBe('left');
+  });
+});

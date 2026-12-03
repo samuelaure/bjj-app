@@ -10,6 +10,7 @@ import {
 } from '@bjj/shared';
 import { CopyLink } from '../../components/CopyLink';
 import { ErrorMessage } from '../../components/ErrorMessage';
+import { Modal, useConfirm } from '../../components/ui';
 import { api } from '../../lib/api';
 
 const STAFF_KEY = ['staff'] as const;
@@ -27,12 +28,14 @@ export function StaffPage({ embedded = false }: { embedded?: boolean }) {
   // The link is shown once, right after it is issued; the server keeps only its hash.
   const [link, setLink] = useState<PasswordLinkResponse | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
 
   const create = useMutation({
     mutationFn: (body: CreateStaffRequest) =>
       api<PasswordLinkResponse>('/staff', { method: 'POST', body }),
     onSuccess: (res) => {
       setLink(res);
+      setAdding(false);
       void qc.invalidateQueries({ queryKey: STAFF_KEY });
     },
   });
@@ -64,61 +67,71 @@ export function StaffPage({ embedded = false }: { embedded?: boolean }) {
       <ul className="flex flex-col gap-2">
         {staff.data?.map((m) => (
           <li key={m.userId} className="rounded-xl border border-slate-200 bg-white p-3">
-            {editing === m.userId ? (
-              <EditStaff member={m} onDone={() => setEditing(null)} />
-            ) : (
-              <div className="flex flex-col gap-2">
-                <div className="flex items-start gap-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{m.displayName}</p>
-                    <p className="truncate text-sm text-slate-600">{m.email}</p>
-                  </div>
-                  {!m.hasPassword && (
-                    <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs">
-                      {t('staff.pending')}
-                    </span>
-                  )}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{m.displayName}</p>
+                  <p className="truncate text-sm text-slate-600">{m.email}</p>
                 </div>
-                <div className="flex flex-wrap gap-1">
-                  {m.roles.map((r) => (
-                    <span key={r} className="rounded-full bg-slate-100 px-2 py-0.5 text-xs">
-                      {t(`roles.${r}`)}
-                    </span>
-                  ))}
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    className="btn-secondary text-sm"
-                    onClick={() => setEditing(m.userId)}
-                  >
-                    {t('staff.edit')}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-secondary text-sm"
-                    onClick={() => reissue.mutate(m.userId)}
-                  >
-                    {t('staff.newLink')}
-                  </button>
-                </div>
+                {!m.hasPassword && (
+                  <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs">
+                    {t('staff.pending')}
+                  </span>
+                )}
               </div>
-            )}
+              <div className="flex flex-wrap gap-1">
+                {m.roles.map((r) => (
+                  <span key={r} className="rounded-full bg-slate-100 px-2 py-0.5 text-xs">
+                    {t(`roles.${r}`)}
+                  </span>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  className="btn-secondary text-sm"
+                  onClick={() => setEditing(m.userId)}
+                >
+                  {t('staff.edit')}
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary text-sm"
+                  onClick={() => reissue.mutate(m.userId)}
+                >
+                  {t('staff.newLink')}
+                </button>
+              </div>
+            </div>
           </li>
         ))}
       </ul>
 
-      <CreateStaffForm
-        pending={create.isPending}
-        error={create.error}
-        onSubmit={(body) => create.mutate(body)}
-      />
+      <button type="button" className="btn-primary self-start" onClick={() => setAdding(true)}>
+        {t('staff.add')}
+      </button>
+      <Modal open={adding} title={t('staff.addTitle')} onClose={() => setAdding(false)}>
+        <CreateStaffForm
+          pending={create.isPending}
+          error={create.error}
+          onSubmit={(body) => create.mutate(body)}
+        />
+      </Modal>
+      <Modal open={editing !== null} title={t('staff.editTitle')} onClose={() => setEditing(null)}>
+        {editing !== null && staff.data?.find((x) => x.userId === editing) && (
+          <EditStaff
+            member={staff.data.find((x) => x.userId === editing)!}
+            onDone={() => setEditing(null)}
+          />
+        )}
+      </Modal>
     </section>
   );
 }
 
 function EditStaff({ member, onDone }: { member: StaffMember; onDone: () => void }) {
   const { t } = useTranslation();
+  const { ask, dialog } = useConfirm();
   const qc = useQueryClient();
   const [displayName, setDisplayName] = useState(member.displayName);
   const [roles, setRoles] = useState<StaffRole[]>(
@@ -185,13 +198,21 @@ function EditStaff({ member, onDone }: { member: StaffMember; onDone: () => void
         type="button"
         className="btn-secondary text-red-700"
         disabled={save.isPending}
-        onClick={() => {
-          if (window.confirm(t('staff.removeConfirm'))) save.mutate({ displayName, roles: [] });
+        onClick={async () => {
+          if (
+            await ask({
+              title: t('staff.remove'),
+              body: t('staff.removeConfirm'),
+              confirm: t('staff.remove'),
+            })
+          )
+            save.mutate({ displayName, roles: [] });
         }}
       >
         {t('staff.remove')}
       </button>
       <ErrorMessage error={save.error} />
+      {dialog}
     </form>
   );
 }
@@ -214,11 +235,7 @@ function CreateStaffForm(props: {
     setRoles((cur) => (cur.includes(role) ? cur.filter((r) => r !== role) : [...cur, role]));
 
   return (
-    <form
-      onSubmit={submit}
-      className="flex flex-col gap-4 rounded-lg border border-slate-200 bg-white p-4"
-    >
-      <h2 className="font-medium">{t('staff.add')}</h2>
+    <form onSubmit={submit} className="flex flex-col gap-4">
       <div>
         <label className="label" htmlFor="staff-name">
           {t('staff.name')}
