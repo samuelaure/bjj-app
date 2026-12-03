@@ -360,7 +360,8 @@
     "reports_one": "{{count}} comprobante por revisar",
     "reports_other": "{{count}} comprobantes por revisar",
     "inactive_one": "{{count}} inactivo (más de los días de atraso fijados)",
-    "inactive_other": "{{count}} inactivos (más de los días de atraso fijados)"
+    "inactive_other": "{{count}} inactivos (más de los días de atraso fijados)",
+    "financeLink": "Ver finanzas"
   },
   "planPeriod": {
     "1": "mensual",
@@ -620,5 +621,36 @@
     "waiver_void": "«No cobrado» anulado",
     "portal_access": "Acceso al portal creado",
     "profile_update": "El alumno actualizó sus datos"
+  },
+  "finance": {
+    "title": "Finanzas",
+    "estimateNote": "Estimación: solo hay {{months}} meses con historial de pagos en la app. Las tasas serán más fiables con 3 meses o más.",
+    "expected": "Ingreso mensual esperado",
+    "expectedHow": "Suma de las membresías activas, pasando trimestral, semestral y anual a su parte mensual. No cuenta pausas, inactivos ni bajas.",
+    "collected": "Cobrado este mes",
+    "collectedHow": "Pagos registrados este mes (todos los conceptos). De cuotas: {{membership}}.",
+    "ofExpected": "{{pct}} de lo esperado en cuotas",
+    "adjusted": "Esperado ajustado",
+    "adjustedHow": "Esperado × (1 − tasa de impago histórica de {{rate}}).",
+    "pending": "Pendiente (vence pronto)",
+    "overdue": "Atrasado",
+    "people_one": "{{count}} alumno",
+    "people_other": "{{count}} alumnos",
+    "payments_one": "{{count}} pago",
+    "payments_other": "{{count}} pagos",
+    "lateRate": "Tasa de retraso o impago",
+    "lateRateHow": "Vencimientos de los últimos {{months}} meses pagados tarde (fuera de los días de gracia) o nunca. Solo impago: {{unpaid}}.",
+    "avgPerMember": "Ingreso medio por alumno",
+    "avgHow": "Esperado mensual ÷ {{count}} alumnos activos.",
+    "movements": "Altas / bajas este mes",
+    "churnHow": "Tasa de bajas (churn): {{rate}} de los alumnos que había al empezar el mes.",
+    "projection": "Proyección a 3 meses",
+    "projectionHow": "Cuotas: el esperado actual, sin tendencia (con poco historial sería inventada). Seguro: renovaciones que caen ese mes. Matrícula: ritmo de altas de los últimos 3 meses.",
+    "legendMembership": "Cuotas",
+    "legendInsurance": "Seguro",
+    "legendRegistration": "Matrícula",
+    "byPlan": "Por plan (mensual)",
+    "byMethod": "Por método de pago (este mes)",
+    "none": "Sin datos todavía."
   }
 }

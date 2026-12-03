@@ -71,7 +71,7 @@ export function Layout() {
       to: '/finance',
       label: t('nav.finance'),
       icon: <IconChart />,
-      show: access.admin && FINANCE,
+      show: access.admin,
       primary: false,
     },
     {
@@ -187,9 +187,6 @@ export function Layout() {
     </div>
   );
 }
-
-/** Finance panel (block F) — off until that route exists. */
-const FINANCE = false;
 
 const iconProps = {
   viewBox: '0 0 24 24',

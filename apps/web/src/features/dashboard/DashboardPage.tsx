@@ -28,7 +28,12 @@ export function DashboardPage() {
 
   return (
     <section className="flex flex-col gap-3">
-      <h1 className="text-2xl font-semibold">{t('dashboard.title')}</h1>
+      <div className="flex items-center gap-2">
+        <h1 className="mr-auto text-2xl font-semibold">{t('dashboard.title')}</h1>
+        <Link to="/finance" className="btn-secondary text-sm">
+          {t('dashboard.financeLink')}
+        </Link>
+      </div>
       <ErrorMessage error={q.error} />
       {d && (
         <>

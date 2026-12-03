@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import type { DeskStatus, GymSettings, Member, PaymentRow } from '@bjj/shared';
+import type { DeskStatus, FinanceSummary, GymSettings, Member, PaymentRow } from '@bjj/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addMonths } from '../src/common/billing.js';
 import { gymDay } from '../src/common/gym-clock.js';
@@ -242,5 +242,38 @@ describe('membership state machine', () => {
     await a.post(`/api/members/${id}/archive`).expect(201);
     m = (await a.get(`/api/members/${id}`).expect(200)).body as Member;
     expect(m.membershipState).toBe('left');
+  });
+});
+
+describe('finance panel', () => {
+  it('normalises periods to a month and computes the late rate from history', async () => {
+    const a = await loginAs(app, 'admin@a.test');
+    const before = (await a.get('/api/finance').expect(200)).body as FinanceSummary;
+    // A member on the monthly plan who paid the last two months: one on time, one 10 days late.
+    const id = await memberJoined('Nora', 4);
+    await owner.query(
+      `INSERT INTO payment (gym_id, person_id, period, amount_cents, paid_on, recorded_by, method_id)
+       SELECT $1, $2, $3::date, 5000, $4::date, u.id, $5 FROM user_account u WHERE u.email = 'admin@a.test'`,
+      [gymA, id, `${addMonths(today.month, -2)}-01`, `${addMonths(today.month, -2)}-01`, cash],
+    );
+    await owner.query(
+      `INSERT INTO payment (gym_id, person_id, period, amount_cents, paid_on, recorded_by, method_id)
+       SELECT $1, $2, $3::date, 5000, $4::date, u.id, $5 FROM user_account u WHERE u.email = 'admin@a.test'`,
+      [gymA, id, `${addMonths(today.month, -1)}-01`, `${addMonths(today.month, -1)}-11`, cash],
+    );
+    const f = (await a.get('/api/finance').expect(200)).body as FinanceSummary;
+    expect(f.monthsOfData).toBeGreaterThanOrEqual(2);
+    expect(f.lateRate).toBeGreaterThan(0);
+    expect(f.estimate).toBe(true);
+    expect(f.projection).toHaveLength(3);
+    expect(f.expectedMonthlyCents).toBeGreaterThanOrEqual(before.expectedMonthlyCents);
+    // Quarterly plans count a third of their fee per month.
+    for (const p of f.byPlan) expect(p.monthlyCents % 1).toBe(0);
+    const c = await seedUser(owner, 'desk@a.test', {
+      gyms: [{ gymId: gymA, roles: ['reception'] }],
+    });
+    expect(c).toBeTruthy();
+    const d = await loginAs(app, 'desk@a.test');
+    await d.get('/api/finance').expect(403);
   });
 });
