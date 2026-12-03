@@ -79,6 +79,58 @@ export function LoginPage() {
           </button>
         </form>
       )}
+      <ForgotPassword />
     </main>
+  );
+}
+
+/**
+ * "Forgot password": always the same answer (the API does not reveal whether the address exists).
+ * While e-mail is off nothing is sent, so the message also points to the desk.
+ */
+function ForgotPassword() {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState('');
+  const send = useMutation({
+    mutationFn: () => api<void>('/auth/password/forgot', { method: 'POST', body: { email } }),
+  });
+  if (!open) {
+    return (
+      <button
+        type="button"
+        className="mt-4 self-center text-sm text-slate-600 underline"
+        onClick={() => setOpen(true)}
+      >
+        {t('login.forgot')}
+      </button>
+    );
+  }
+  return send.isSuccess ? (
+    <p className="mt-4 rounded-lg bg-slate-100 p-3 text-sm">{t('login.forgotSent')}</p>
+  ) : (
+    <form
+      className="mt-4 flex flex-col gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        send.mutate();
+      }}
+    >
+      <label className="label" htmlFor="fp-email">
+        {t('login.forgotEmail')}
+      </label>
+      <input
+        id="fp-email"
+        className="field"
+        type="email"
+        required
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+      />
+      <button className="btn-secondary" disabled={send.isPending}>
+        {t('login.forgotSend')}
+      </button>
+      <ErrorMessage error={send.error} />
+    </form>
   );
 }

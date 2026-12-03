@@ -22,6 +22,14 @@ const envSchema = z.object({
   // Directory of the built web app (apps/web/dist). Set in the production image; unset in dev,
   // where Vite serves the app and proxies /api.
   WEB_DIST: z.string().optional(),
+  // E-mail (Resend). Mail goes out only when BOTH are set and the sending domain is verified in
+  // Resend (docs/email.md). Without them the app works exactly the same and sends nothing.
+  // Compose passes unset variables as "" — that must mean "not configured", not a boot failure.
+  RESEND_API_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(1).optional()),
+  MAIL_FROM: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(3).optional()),
+  // Write mails to the test outbox (email_log with body) instead of dropping them. Defaults to on
+  // outside production; set "true" on staging so mails can be read there.
+  MAIL_LOG: z.enum(['true', 'false']).optional(),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

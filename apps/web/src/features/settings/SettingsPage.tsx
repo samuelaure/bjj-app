@@ -14,12 +14,13 @@ import {
   type PlanInput,
 } from '@bjj/shared';
 import { ErrorMessage } from '../../components/ErrorMessage';
-import { EmptyState, Modal, Tabs, useConfirm } from '../../components/ui';
+import { Modal, Tabs, useConfirm } from '../../components/ui';
 import { api } from '../../lib/api';
 import { formatCents } from '../../lib/format';
 import { useRefreshPayments } from '../payments/PaymentsPage';
 import { StaffPage } from '../staff/StaffPage';
 import { TimetableEditor } from './TimetableEditor';
+import { NotificationsTab } from './NotificationsTab';
 import { TermsEditor } from '../terms/TermsPages';
 
 type Period = (typeof PLAN_PERIODS)[number];
@@ -86,12 +87,7 @@ export function SettingsPage() {
       {tab === 'team' && <StaffPage embedded />}
       {tab === 'timetable' && <TimetableEditor />}
       {tab === 'terms' && <TermsEditor />}
-      {tab === 'notifications' && (
-        <EmptyState
-          title={t('settings.notificationsSoon')}
-          hint={t('settings.notificationsSoonHint')}
-        />
-      )}
+      {tab === 'notifications' && <NotificationsTab />}
     </section>
   );
 }

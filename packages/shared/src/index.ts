@@ -9,3 +9,4 @@ export * from './terms.js';
 export * from './feedback.js';
 export * from './plan-changes.js';
 export * from './finance.js';
+export * from './notifications.js';

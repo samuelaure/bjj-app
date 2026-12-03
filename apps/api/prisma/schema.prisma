@@ -38,29 +38,33 @@ enum GymRole {
 /// Platform-level directory of tenants. Not RLS-protected: it holds no personal data, and login
 /// has to list a user's gyms before any gym context exists.
 model Gym {
-  id                  String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  slug                String    @unique
-  name                String
-  contactEmail        String?   @map("contact_email")
-  phone               String?
-  address             String?
-  timezone            String    @default("Europe/Madrid")
-  locale              String    @default("es")
+  id                   String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  slug                 String    @unique
+  name                 String
+  contactEmail         String?   @map("contact_email")
+  phone                String?
+  address              String?
+  timezone             String    @default("Europe/Madrid")
+  locale               String    @default("es")
   /// Day of month fees fall due (1–28; 28 so every month has it). Used from Release 2.
-  feeDueDay           Int       @default(5) @map("fee_due_day") @db.SmallInt
+  feeDueDay            Int       @default(5) @map("fee_due_day") @db.SmallInt
   /// Attendance drop, in % of the member's own average, that raises a dropout alert. Release 4.
-  dropoutThresholdPct Int       @default(50) @map("dropout_threshold_pct") @db.SmallInt
+  dropoutThresholdPct  Int       @default(50) @map("dropout_threshold_pct") @db.SmallInt
   /// Yearly insurance, entered by the gym in Settings. Null until set.
-  insuranceCents      Int?      @map("insurance_cents")
+  insuranceCents       Int?      @map("insurance_cents")
   /// One-off registration fee ("matrícula"), entered by the gym. Null = none.
-  registrationCents   Int?      @map("registration_cents")
+  registrationCents    Int?      @map("registration_cents")
+  /// Per-type e-mail switches and options (merged over defaults in code: see mail/settings.ts).
+  notificationSettings Json      @default("{}") @map("notification_settings")
+  /// Gym-local date the daily notification pass last ran (once a day per gym).
+  notificationsRanOn   DateTime? @map("notifications_ran_on") @db.Date
   /// Billing rules (Settings). Defaults agreed with the gym on 2026-12-02.
-  graceDays           Int       @default(5) @map("grace_days") @db.SmallInt
-  dueSoonDays         Int       @default(7) @map("due_soon_days") @db.SmallInt
-  inactiveAfterDays   Int       @default(60) @map("inactive_after_days") @db.SmallInt
-  status              GymStatus @default(active)
-  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  graceDays            Int       @default(5) @map("grace_days") @db.SmallInt
+  dueSoonDays          Int       @default(7) @map("due_soon_days") @db.SmallInt
+  inactiveAfterDays    Int       @default(60) @map("inactive_after_days") @db.SmallInt
+  status               GymStatus @default(active)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
   roles          GymRoleAssignment[]
   auditLogs      AuditLog[]
@@ -73,6 +77,7 @@ model Gym {
   adjustments    MembershipAdjustment[]
   termsDocuments TermsDocument[]
   feedback       Feedback[]
+  emailLog       EmailLog[]
 
   @@map("gym")
 }
@@ -286,6 +291,7 @@ model Person {
   termsAccepted TermsAcceptance[]
   feedbackSent  Feedback[]
   planChanges   PlanChangeRequest[]
+  emails        EmailLog[]
 
   @@unique([gymId, id])
   @@unique([gymId, userId])
@@ -614,4 +620,30 @@ model PlanChangeRequest {
 
   @@index([gymId, status])
   @@map("plan_change_request")
+}
+
+/// Every e-mail the app decided to send: sent through the provider, written to the test outbox
+/// (dev/staging), or skipped because e-mail is off. The body is kept only for the test outbox —
+/// real mails can carry one-time links. Also the "already sent" record for reminders.
+model EmailLog {
+  id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId      String   @map("gym_id") @db.Uuid
+  type       String
+  toAddress  String   @map("to_address")
+  personId   String?  @map("person_id") @db.Uuid
+  /// What the mail was about, for de-duplication (e.g. the due date of a reminder).
+  ref        String?
+  subject    String
+  body       String?
+  status     String
+  error      String?
+  providerId String?  @map("provider_id")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  gym    Gym     @relation(fields: [gymId], references: [id])
+  person Person? @relation(fields: [gymId, personId], references: [gymId, id], map: "email_log_person_same_gym")
+
+  @@index([gymId, createdAt])
+  @@index([personId, type, ref])
+  @@map("email_log")
 }

@@ -20,6 +20,7 @@ import { TermsModule } from './terms/terms.controller.js';
 import { FeedbackModule } from './feedback/feedback.controller.js';
 import { PlanChangesModule } from './plan-changes/plan-changes.controller.js';
 import { FinanceModule } from './finance/finance.controller.js';
+import { MailModule } from './mail/notifications.controller.js';
 import { SettingsModule } from './settings/settings.controller.js';
 
 @Global()
@@ -52,6 +53,7 @@ class AuditModule {}
     FeedbackModule,
     PlanChangesModule,
     FinanceModule,
+    MailModule,
   ],
   controllers: [HealthController],
   providers: [
