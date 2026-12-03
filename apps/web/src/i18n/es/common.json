@@ -110,7 +110,9 @@
       "not_in_gym": "No perteneces a ese gimnasio.",
       "invalid_link": "El enlace no es válido o ha caducado. Pide uno nuevo.",
       "bad_origin": "Petición no permitida.",
-      "wrong_password": "La contraseña actual no es correcta."
+      "wrong_password": "La contraseña actual no es correcta.",
+      "no_member_record": "Primero crea tu ficha de alumno.",
+      "member_record_exists": "Ya tienes una ficha de alumno."
     },
     "staff": {
       "cannot_demote_self": "No puedes quitarte a ti mismo la función de administración.",
@@ -733,5 +735,13 @@
     "linkTitle": "Enlace de registro",
     "linkHelp": "Compártelo o imprime el QR para el gimnasio y las redes. Las solicitudes llegan a Miembros para aprobarlas.",
     "honeypot": "Web"
+  },
+  "viewAs": {
+    "button": "Ver como alumno",
+    "banner": "Estás en la vista de alumno (tu propia ficha).",
+    "back": "Volver a la vista de equipo",
+    "createTitle": "Crear tu ficha de alumno",
+    "createHelp": "Para entrenar y usar la vista de alumno necesitas una ficha. Se crea como adulto, cinturón blanco y sin plan; recepción puede ajustarlo después.",
+    "create": "Crear ficha y ver como alumno"
   }
 }

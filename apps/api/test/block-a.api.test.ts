@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import type {
   GymSettings,
+  MeResponse,
   Member,
   PaymentMethod,
   PortalView,
@@ -235,5 +236,32 @@ describe('staff', () => {
       .put(`/api/staff/${shared.userId}`)
       .send({ displayName: 'Renamed', roles: ['reception'] });
     expect(res.status).toBeGreaterThanOrEqual(400);
+  });
+});
+
+describe('view as member', () => {
+  it('staff without a record are offered one; with it the session acts as that member only', async () => {
+    const a = await loginAs(app, 'admin@a.test');
+    let me = (await a.get('/api/auth/me').expect(200)).body as MeResponse;
+    expect(me).toMatchObject({ staff: true, hasMemberRecord: false, viewingAsMember: false });
+    await a.post('/api/auth/view-as-member').send({ on: true }).expect(409);
+    await a
+      .post('/api/auth/member-record')
+      .send({ firstName: 'Ada', lastName: 'Admin' })
+      .expect(204);
+
+    me = (await a.post('/api/auth/view-as-member').send({ on: true }).expect(200))
+      .body as MeResponse;
+    expect(me).toMatchObject({ viewingAsMember: true, hasMemberRecord: true });
+    expect(me.gym!.roles).toEqual(['member']);
+    // The real member view: portal works, staff routes do not.
+    const portal = (await a.get('/api/portal').expect(200)).body as PortalView;
+    expect(portal.people.map((p) => p.firstName)).toEqual(['Ada']);
+    await a.get('/api/members').expect(403);
+
+    me = (await a.post('/api/auth/view-as-member').send({ on: false }).expect(200))
+      .body as MeResponse;
+    expect(me.gym!.roles).toContain('admin');
+    await a.get('/api/members').expect(200);
   });
 });

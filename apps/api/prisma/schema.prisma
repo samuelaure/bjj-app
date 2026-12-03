@@ -126,15 +126,19 @@ model GymRoleAssignment {
 
 /// Opaque session: the cookie holds a random token, this row holds only its SHA-256.
 model AuthSession {
-  id        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
+  id           String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
   /// Null only for a platform admin who belongs to no gym.
-  gymId     String?   @map("gym_id") @db.Uuid
-  tokenHash String    @unique @map("token_hash")
-  userAgent String?   @map("user_agent")
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  expiresAt DateTime  @map("expires_at") @db.Timestamptz
-  revokedAt DateTime? @map("revoked_at") @db.Timestamptz
+  gymId        String?   @map("gym_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash")
+  userAgent    String?   @map("user_agent")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz
+  /// "View as member": this session acts with the member role only, on the account's own member
+  /// record (staff who also train). Per session, so the phone can be in member view while the
+  /// desk tablet stays in staff view.
+  viewAsMember Boolean   @default(false) @map("view_as_member")
 
   user UserAccount @relation(fields: [userId], references: [id])
   gym  Gym?        @relation(fields: [gymId], references: [id])

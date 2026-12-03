@@ -118,7 +118,20 @@ export class AuthService {
         } else if (!user.isPlatformAdmin) {
           return null;
         }
-        return { roles, isPlatformAdmin: user.isPlatformAdmin };
+        const staffRoles = roles.filter((r) => r !== 'member');
+        // "View as member": staff with their own member record act as that member only — the
+        // real member view, not a simulation; the server sees role 'member' and nothing else.
+        let viewingAsMember = false;
+        if (session.viewAsMember && session.gymId && staffRoles.length > 0) {
+          const own = await tx.person.findFirst({
+            where: { gymId: session.gymId, userId: session.userId, kind: { in: ['adult', 'kid'] } },
+          });
+          if (own) {
+            viewingAsMember = true;
+            roles = ['member'];
+          }
+        }
+        return { roles, staffRoles, viewingAsMember, isPlatformAdmin: user.isPlatformAdmin };
       },
     );
     if (!resolved) return null;
@@ -158,6 +171,7 @@ export class AuthService {
     userId: string;
     gymId: string | null;
     isPlatformAdmin: boolean;
+    viewingAsMember?: boolean;
   }): Promise<MeResponse> {
     const gyms = await this.listGyms(ctx.userId);
     // gymId null: reading one's own account needs no gym (self policy). Asking for ctx.gymId here
@@ -166,6 +180,17 @@ export class AuthService {
     const user = await this.db.join({ userId: ctx.userId, gymId: null }, (tx) =>
       tx.userAccount.findUniqueOrThrow({ where: { id: ctx.userId } }),
     );
+    const gym = gyms.find((g) => g.id === ctx.gymId) ?? null;
+    const staff = gym?.roles.some((r) => r !== 'member') ?? false;
+    // Switch-gym builds `me` for the new gym inside the old gym's transaction: the member record
+    // can only be read when the contexts agree. That response says false; the next /me is exact.
+    const current = this.db.hasContext() ? this.db.context.gymId : ctx.gymId;
+    const own =
+      ctx.gymId && current === ctx.gymId
+        ? await this.db.join({ userId: ctx.userId, gymId: ctx.gymId }, (tx) =>
+            tx.person.findFirst({ where: { gymId: ctx.gymId!, userId: ctx.userId } }),
+          )
+        : null;
     return {
       user: {
         id: user.id,
@@ -173,8 +198,12 @@ export class AuthService {
         displayName: user.displayName,
         isPlatformAdmin: user.isPlatformAdmin,
       },
-      gym: gyms.find((g) => g.id === ctx.gymId) ?? null,
+      // In member view the app must see only the member role, exactly as the API enforces it.
+      gym: gym && ctx.viewingAsMember ? { ...gym, roles: ['member'] } : gym,
       gyms,
+      viewingAsMember: ctx.viewingAsMember ?? false,
+      staff,
+      hasMemberRecord: own !== null,
     };
   }
 
@@ -248,6 +277,49 @@ export class AuthService {
     await tx.authSession.updateMany({
       where: { userId: auth.userId, revokedAt: null, id: { not: auth.sessionId } },
       data: { revokedAt: new Date() },
+    });
+  }
+
+  /** Turn "view as member" on or off for this session; on needs the account's member record. */
+  async setViewAsMember(auth: AuthContext, on: boolean): Promise<MeResponse> {
+    if (auth.staffRoles.length === 0 || !auth.gymId) throw forbidden('auth.forbidden');
+    if (on) {
+      const own = await this.db.tx.person.findFirst({
+        where: { gymId: auth.gymId, userId: auth.userId, kind: { in: ['adult', 'kid'] } },
+      });
+      if (!own) throw new ApiError(HttpStatus.CONFLICT, 'auth.no_member_record');
+    }
+    await this.prisma.authSession.update({
+      where: { id: auth.sessionId },
+      data: { viewAsMember: on },
+    });
+    return this.me({
+      userId: auth.userId,
+      gymId: auth.gymId,
+      isPlatformAdmin: auth.isPlatformAdmin,
+      viewingAsMember: on,
+    });
+  }
+
+  /** A staff account's own member record (white belt, no plan: the desk sets plan and belt). */
+  async createOwnMemberRecord(auth: AuthContext, firstName: string, lastName: string) {
+    if (auth.staffRoles.length === 0 || !auth.gymId) throw forbidden('auth.forbidden');
+    const tx = this.db.tx;
+    const existing = await tx.person.findFirst({
+      where: { gymId: auth.gymId, userId: auth.userId },
+    });
+    if (existing) throw new ApiError(HttpStatus.CONFLICT, 'auth.member_record_exists');
+    const user = await tx.userAccount.findUniqueOrThrow({ where: { id: auth.userId } });
+    await tx.person.create({
+      data: {
+        gymId: auth.gymId,
+        kind: 'adult',
+        firstName,
+        lastName,
+        email: user.email,
+        belt: 'white',
+        userId: auth.userId,
+      },
     });
   }
 

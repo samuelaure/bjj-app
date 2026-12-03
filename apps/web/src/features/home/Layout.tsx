@@ -5,6 +5,7 @@ import { NavLink, Outlet } from 'react-router';
 import { InstallHint } from '../../components/InstallHint';
 import { api } from '../../lib/api';
 import { useSession, useSetMe } from '../auth/session';
+import { MemberViewBanner, ViewAsMemberButton } from './ViewAsMember';
 
 /** What the current session may see. Only decides what to *show*; the API enforces every route. */
 export function useAccess() {
@@ -125,6 +126,7 @@ export function Layout() {
   return (
     <div className="min-h-dvh bg-slate-50 pt-[env(safe-area-inset-top)]">
       <InstallHint />
+      <MemberViewBanner />
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col gap-1 border-r border-slate-200 bg-white p-3 md:flex">
         <p className="truncate px-3 py-3 font-semibold">{me.gym?.name ?? t('app.name')}</p>
         <nav className="flex flex-1 flex-col gap-1">
@@ -140,6 +142,7 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
+        <ViewAsMemberButton className="btn-ghost justify-start text-sm" />
         <p className="truncate px-3 text-xs text-slate-500">{me.user.displayName}</p>
         <button
           type="button"
@@ -151,6 +154,7 @@ export function Layout() {
       </aside>
       <header className="flex items-center gap-2 border-b border-slate-200 bg-white px-4 py-2 md:hidden">
         <span className="mr-auto truncate font-semibold">{me.gym?.name ?? t('app.name')}</span>
+        <ViewAsMemberButton className="min-h-11 px-2 text-sm text-slate-600" />
         <button
           type="button"
           className="min-h-11 px-2 text-sm text-slate-600"
