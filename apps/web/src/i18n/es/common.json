@@ -25,7 +25,11 @@
     "email": "Correo electrónico",
     "password": "Contraseña",
     "submit": "Entrar",
-    "chooseGym": "Elige tu gimnasio"
+    "chooseGym": "Elige tu gimnasio",
+    "forgot": "¿Olvidaste tu contraseña?",
+    "forgotEmail": "Tu correo",
+    "forgotSend": "Enviar enlace",
+    "forgotSent": "Si ese correo tiene cuenta, te llegará un enlace para cambiar la contraseña. Si no te llega en unos minutos, pídelo en recepción."
   },
   "setPassword": {
     "title": "Elige tu contraseña",
@@ -652,5 +656,47 @@
     "byPlan": "Por plan (mensual)",
     "byMethod": "Por método de pago (este mes)",
     "none": "Sin datos todavía."
-  }
+  },
+  "notify": {
+    "mode": {
+      "resend": "Los correos se están enviando.",
+      "log": "Modo prueba: los correos no salen; se guardan aquí abajo para revisarlos.",
+      "off": "El envío de correos está apagado: no sale ningún correo. Los enlaces de acceso se siguen generando para copiarlos y enviarlos a mano. Se activará cuando haya dominio y clave de envío."
+    },
+    "types": "Qué avisos se envían",
+    "type": {
+      "access": "Acceso o invitación",
+      "password_reset": "Recuperar contraseña",
+      "payment_reminder": "Recordatorio de pago",
+      "payment_overdue": "Aviso de pago atrasado",
+      "report_decision": "Pago confirmado o rechazado",
+      "we_miss_you": "«Te echamos de menos»"
+    },
+    "help": {
+      "access": "Al crear el acceso de un alumno o de alguien del equipo.",
+      "password_reset": "Cuando alguien pide un enlace para cambiar su contraseña.",
+      "payment_reminder": "Unos días antes de que venza la cuota.",
+      "payment_overdue": "El día que termina el periodo de gracia sin pagar.",
+      "report_decision": "Cuando recepción confirma o rechaza un aviso de pago.",
+      "we_miss_you": "A quien lleva tiempo sin venir. Actívalo solo cuando la asistencia se registre con constancia."
+    },
+    "reminderDaysBefore": "Días antes del vencimiento para el recordatorio",
+    "weMissYouDays": "Días sin venir para «Te echamos de menos»",
+    "runNow": "Comprobar avisos ahora",
+    "ran_one": "{{count}} aviso preparado.",
+    "ran_other": "{{count}} avisos preparados.",
+    "log": "Registro de envíos",
+    "logEmpty": "Todavía no se ha enviado ningún correo.",
+    "when": "Cuándo",
+    "what": "Asunto",
+    "to": "Para",
+    "status": "Estado",
+    "st": {
+      "sent": "Enviado",
+      "logged": "Guardado (prueba)",
+      "skipped": "No enviado (apagado)",
+      "failed": "Error"
+    }
+  },
+  "auth": {}
 }

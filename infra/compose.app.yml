@@ -58,6 +58,10 @@ services:
       TRUST_PROXY_HOPS: '1'
       # 'true' only when APP_HOST is a Cloudflare-proxied record (see common/client-ip.ts).
       BEHIND_CLOUDFLARE: ${BEHIND_CLOUDFLARE:-false}
+      # E-mail (docs/email.md): mail goes out only when both are set and the domain is verified.
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_LOG: ${MAIL_LOG:-false}
     depends_on:
       postgres: { condition: service_healthy }
     networks: [db, egress, bjj-network]

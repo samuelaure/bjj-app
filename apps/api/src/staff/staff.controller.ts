@@ -29,6 +29,7 @@ import { Auth, Roles } from '../auth/decorators.js';
 import { conflict, notFound } from '../common/errors.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { DbService } from '../db/db.service.js';
+import { MailService } from '../mail/mail.service.js';
 
 const STAFF_ROLE_SET = new Set<GymRole>(STAFF_ASSIGNABLE_ROLES);
 
@@ -43,6 +44,7 @@ export class StaffService {
     private readonly db: DbService,
     private readonly audit: AuditService,
     private readonly auth: AuthService,
+    private readonly mail: MailService,
   ) {}
 
   async list(gymId: string): Promise<StaffMember[]> {
@@ -82,7 +84,16 @@ export class StaffService {
     });
 
     const user = await tx.userAccount.findUniqueOrThrow({ where: { id: userId } });
-    return { url: user.passwordHash ? null : await this.auth.issuePasswordLink(tx, userId) };
+    const url = user.passwordHash ? null : await this.auth.issuePasswordLink(tx, userId);
+    if (url) {
+      await this.mail.send({
+        gymId,
+        type: 'access',
+        to: input.email,
+        data: { name: input.displayName, url },
+      });
+    }
+    return { url };
   }
 
   async setRoles(auth: AuthContext, userId: string, roles: GymRole[]): Promise<void> {

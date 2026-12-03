@@ -34,6 +34,7 @@ import { Auth, Roles } from '../auth/decorators.js';
 import { ApiError, conflict, notFound } from '../common/errors.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { DbService } from '../db/db.service.js';
+import { MailService } from '../mail/mail.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PaymentsModule, PaymentsService, toRow } from '../payments/payments.controller.js';
 import { peopleOf } from '../schedule/schedule.controller.js';
@@ -86,7 +87,30 @@ export class PortalService {
     private readonly db: DbService,
     private readonly audit: AuditService,
     private readonly payments: PaymentsService,
+    private readonly mail: MailService,
   ) {}
+
+  /** Tell the member who reported a payment what the desk decided. */
+  private async notifyDecision(
+    gymId: string,
+    report: { submittedBy: string; amountCents: number },
+    approved: boolean,
+    reason = '',
+  ) {
+    const who = await this.db.tx.userAccount.findUnique({ where: { id: report.submittedBy } });
+    if (!who) return;
+    await this.mail.send({
+      gymId,
+      type: 'report_decision',
+      to: who.email,
+      data: {
+        name: who.displayName,
+        approved: String(approved),
+        amount: `${(report.amountCents / 100).toFixed(2).replace('.', ',')} €`,
+        reason,
+      },
+    });
+  }
 
   private async myPeople(auth: AuthContext) {
     const people = await peopleOf(this.db.tx, auth.gymId!, auth.userId);
@@ -327,6 +351,7 @@ export class PortalService {
       action: 'approve',
       after: { paymentId: payment.id },
     });
+    await this.notifyDecision(auth.gymId!, report, true);
   }
 
   async reject(auth: AuthContext, id: string, reason: string) {
@@ -349,6 +374,7 @@ export class PortalService {
       action: 'reject',
       after: { reason },
     });
+    await this.notifyDecision(auth.gymId!, report, false, reason);
   }
 }
 

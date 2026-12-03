@@ -31,6 +31,7 @@ import { Auth, Roles } from '../auth/decorators.js';
 import { conflict, notFound } from '../common/errors.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { DbService } from '../db/db.service.js';
+import { MailService } from '../mail/mail.service.js';
 import { Prisma, type MembershipPlan } from '../generated/prisma/client.js';
 
 type PlanBody = z.output<typeof planInputSchema>;
@@ -83,6 +84,7 @@ export class SettingsService {
     private readonly db: DbService,
     private readonly audit: AuditService,
     private readonly auth: AuthService,
+    private readonly mail: MailService,
   ) {}
 
   async plans(gymId: string, all: boolean): Promise<Plan[]> {
@@ -211,7 +213,18 @@ export class SettingsService {
     });
     const user = await tx.userAccount.findUniqueOrThrow({ where: { id: userId } });
     // An account that already has a password (e.g. a member who is also staff) just logs in.
-    return { url: user.passwordHash ? null : await this.auth.issuePasswordLink(tx, userId) };
+    const url = user.passwordHash ? null : await this.auth.issuePasswordLink(tx, userId);
+    // The link is still returned for the desk to hand over; with e-mail on it also goes by mail.
+    if (url) {
+      await this.mail.send({
+        gymId,
+        type: 'access',
+        to: email,
+        personId: holder.id,
+        data: { name: holder.firstName, url },
+      });
+    }
+    return { url };
   }
 
   /** "Delete test data": archive copy + delete of is_demo rows, in app_purge_demo_data. */
