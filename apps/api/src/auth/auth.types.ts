@@ -6,7 +6,11 @@ export interface AuthContext {
   userId: string;
   /** Null only for a platform admin session that is not inside any gym. */
   gymId: string | null;
+  /** Effective roles: ['member'] while the session is in "view as member". */
   roles: GymRole[];
+  /** The account's staff roles in this gym, whatever the view (to switch back). */
+  staffRoles: GymRole[];
+  viewingAsMember: boolean;
   isPlatformAdmin: boolean;
 }
 

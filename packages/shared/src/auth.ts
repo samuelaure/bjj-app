@@ -31,6 +31,11 @@ export const meResponseSchema = z.object({
   }),
   gym: gymSummarySchema.nullable(),
   gyms: z.array(gymSummarySchema),
+  /** This session acts as the account's own member record ("view as member"). */
+  viewingAsMember: z.boolean(),
+  /** Staff who can switch to member view (have, or may create, a member record). */
+  staff: z.boolean(),
+  hasMemberRecord: z.boolean(),
 });
 export type MeResponse = z.infer<typeof meResponseSchema>;
 
@@ -50,6 +55,13 @@ export const passwordResetCompleteSchema = z.object({
 });
 
 export const switchGymRequestSchema = z.object({ gymId: z.uuid() });
+
+export const viewAsMemberSchema = z.object({ on: z.boolean() });
+/** A staff account creating its own member record (to train and use the member view). */
+export const ownMemberRecordSchema = z.object({
+  firstName: z.string().trim().min(1).max(80),
+  lastName: z.string().trim().min(1).max(120),
+});
 
 export const STAFF_ASSIGNABLE_ROLES = ['admin', 'reception', 'instructor'] as const;
 

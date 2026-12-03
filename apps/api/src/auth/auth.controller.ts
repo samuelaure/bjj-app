@@ -9,6 +9,8 @@ import {
   type LoginResponse,
   type MeResponse,
   changePasswordSchema,
+  ownMemberRecordSchema,
+  viewAsMemberSchema,
   type ChangePassword,
 } from '@bjj/shared';
 import { loadConfig, SESSION_COOKIE } from '../config.js';
@@ -53,6 +55,26 @@ export class AuthController {
   @Get('me')
   me(@Auth() auth: AuthContext): Promise<MeResponse> {
     return this.auth.me(auth);
+  }
+
+  // No @Roles: in member view the effective role is 'member', and switching back must still work.
+  // The service checks the account's real staff roles.
+  @Post('view-as-member')
+  @HttpCode(200)
+  viewAsMember(
+    @Auth() auth: AuthContext,
+    @Body(new ZodPipe(viewAsMemberSchema)) body: { on: boolean },
+  ): Promise<MeResponse> {
+    return this.auth.setViewAsMember(auth, body.on);
+  }
+
+  @Post('member-record')
+  @HttpCode(204)
+  memberRecord(
+    @Auth() auth: AuthContext,
+    @Body(new ZodPipe(ownMemberRecordSchema)) body: { firstName: string; lastName: string },
+  ) {
+    return this.auth.createOwnMemberRecord(auth, body.firstName, body.lastName);
   }
 
   @Post('switch-gym')

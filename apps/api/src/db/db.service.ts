@@ -71,6 +71,11 @@ export class DbService {
     return this.store().tx;
   }
 
+  /** Whether a DB context (request or run) is active — for code that runs both inside and out. */
+  hasContext(): boolean {
+    return storage.getStore() !== undefined;
+  }
+
   get context(): DbContext {
     const { gymId, userId } = this.store();
     return { gymId, userId };

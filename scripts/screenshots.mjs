@@ -68,6 +68,18 @@ const ROUTES = {
   reception: ['/', '/members', '/payments'],
   instructor: [
     '/',
+    { path: '/', click: 'Ver como alumno', name: 'view-as-create' },
+    {
+      // Member view of a staff account: create its record (409 if it exists — fine), switch on,
+      // capture, and switch back so later routes run as staff again.
+      path: '/',
+      name: 'view-as-member',
+      before: [
+        ['/api/auth/member-record', { firstName: 'Profe', lastName: 'Local' }],
+        ['/api/auth/view-as-member', { on: true }],
+      ],
+      after: [['/api/auth/view-as-member', { on: false }]],
+    },
     async (api) => {
       const day = await api('/classes');
       return day.classes[0] ? `/attendance/${day.classes[0].scheduleId}?date=${day.date}` : '/';
@@ -113,6 +125,9 @@ for (const [role, routes] of Object.entries(ROUTES)) {
       const spec = typeof r === 'object' ? r : { path: r };
       const path = typeof spec.path === 'function' ? await spec.path(api) : spec.path;
       if (MATCH && !MATCH.some((m) => path.includes(m) || spec.name?.includes(m))) continue;
+      for (const [url, data] of spec.before ?? []) {
+        await page.request.post(BASE + url, { data, headers: { origin: BASE } });
+      }
       // 'load' + a short settle, not 'networkidle': Vite's HMR socket and polling screens (the
       // reception QR refetches every 30 s) can keep the network busy and hang the run.
       try {
@@ -136,6 +151,9 @@ for (const [role, routes] of Object.entries(ROUTES)) {
       // Overlays are captured as the viewport (what the user sees); pages full length.
       await page.screenshot({ path: file, fullPage: !spec.click && !spec.name?.endsWith('-new') });
       shots.push(file);
+      for (const [url, data] of spec.after ?? []) {
+        await page.request.post(BASE + url, { data, headers: { origin: BASE } });
+      }
     }
     if (errors.length)
       console.log(`console errors (${role}, ${w.name}):\n  ${errors.join('\n  ')}`);
