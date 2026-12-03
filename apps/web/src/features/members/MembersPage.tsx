@@ -11,6 +11,7 @@ import { api } from '../../lib/api';
 import { formatDate, matches, sortPeople } from '../../lib/format';
 import { useSession } from '../auth/session';
 import { MEMBERS_KEY, MemberEditor } from './MemberEditor';
+import { SignupRequests } from '../signup/SignupPages';
 
 export { MEMBERS_KEY };
 
@@ -125,6 +126,7 @@ export function MembersPage({ creating = false }: { creating?: boolean }) {
         </div>
       </div>
 
+      {canEdit && !archived && <SignupRequests />}
       <ErrorMessage error={members.error} />
       {members.isPending && <Loading />}
       {members.data && visible.length === 0 && (

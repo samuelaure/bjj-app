@@ -78,6 +78,7 @@ model Gym {
   termsDocuments TermsDocument[]
   feedback       Feedback[]
   emailLog       EmailLog[]
+  signups        SignupRequest[]
 
   @@map("gym")
 }
@@ -646,4 +647,29 @@ model EmailLog {
   @@index([gymId, createdAt])
   @@index([personId, type, ref])
   @@map("email_log")
+}
+
+/// A sign-up from the public registration page: a request (or trial), not a member yet. The desk
+/// approves it (members are created) or discards it (personal data cleared, the row stays as a
+/// count). Validated payload: who signs up (an adult, or a guardian with kids), contact details,
+/// plan of interest, trial-class wish, and the conditions version and hash shown if any.
+model SignupRequest {
+  id              String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  gymId           String    @map("gym_id") @db.Uuid
+  status          String    @default("pending")
+  payload         Json
+  wantsTrial      Boolean   @default(false) @map("wants_trial")
+  termsDocumentId String?   @map("terms_document_id") @db.Uuid
+  termsHash       String?   @map("terms_hash")
+  ip              String?
+  userAgent       String?   @map("user_agent")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  decidedBy       String?   @map("decided_by") @db.Uuid
+  decidedAt       DateTime? @map("decided_at") @db.Timestamptz
+  note            String?
+
+  gym Gym @relation(fields: [gymId], references: [id])
+
+  @@index([gymId, status])
+  @@map("signup_request")
 }
