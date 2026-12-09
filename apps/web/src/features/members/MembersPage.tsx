@@ -38,6 +38,7 @@ export function MembersPage({ creating = false }: { creating?: boolean }) {
   const navigate = useNavigate();
   const me = useSession();
   const canEdit = me.gym?.roles.some((r) => r === 'admin' || r === 'reception') ?? false;
+  const isAdmin = me.gym?.roles.includes('admin') ?? false;
   const [params, setParams] = useSearchParams();
   const archived = params.get('archived') === '1';
   const active = useMembers();
@@ -93,6 +94,11 @@ export function MembersPage({ creating = false }: { creating?: boolean }) {
             >
               {archived ? t('members.showActive') : t('members.showArchived')}
             </button>
+            {isAdmin && !archived && (
+              <Link to="/members/import" className="btn-secondary text-sm">
+                {t('members.import')}
+              </Link>
+            )}
             {canEdit && (
               <Link to="/members/new" className="btn-primary hidden md:inline-flex">
                 {t('members.new')}

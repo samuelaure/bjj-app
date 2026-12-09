@@ -172,6 +172,10 @@
     "signup": {
       "terms_required": "Debes aceptar las condiciones para enviar la solicitud.",
       "already_decided": "Esta solicitud ya estaba resuelta."
+    },
+    "import": {
+      "file_changed": "El archivo cambió desde la vista previa. Vuelve a elegirlo y revisa la vista previa.",
+      "has_errors": "Hay filas con errores. Corrígelas en el archivo y vuelve a cargarlo."
     }
   },
   "members": {
@@ -243,7 +247,8 @@
     "billing": "Cobros",
     "billingDayShort": "Día de pago",
     "timeline": "Historial de la membresía",
-    "timelineEmpty": "Sin cambios registrados todavía. Aquí aparecerán altas, pausas, reactivaciones y bajas."
+    "timelineEmpty": "Sin cambios registrados todavía. Aquí aparecerán altas, pausas, reactivaciones y bajas.",
+    "import": "Importar CSV"
   },
   "belts": {
     "white": "Blanco",
@@ -341,7 +346,8 @@
     "pauseFrom": "Desde el mes",
     "pauseMonths": "Número de meses",
     "actions": "Membresía",
-    "lastPaymentCol": "Último pago"
+    "lastPaymentCol": "Último pago",
+    "opening": "Al día según el cuaderno (antes de la app)"
   },
   "dashboard": {
     "title": "Resumen",
@@ -630,7 +636,9 @@
     "pause_void": "Pausa anulada",
     "waiver_void": "«No cobrado» anulado",
     "portal_access": "Acceso al portal creado",
-    "profile_update": "El alumno actualizó sus datos"
+    "profile_update": "El alumno actualizó sus datos",
+    "import": "Alta por importación del cuaderno",
+    "opening_void": "«Al día según el cuaderno» anulado"
   },
   "finance": {
     "title": "Finanzas",
@@ -743,5 +751,100 @@
     "createTitle": "Crear tu ficha de alumno",
     "createHelp": "Para entrenar y usar la vista de alumno necesitas una ficha. Se crea como adulto, cinturón blanco y sin plan; recepción puede ajustarlo después.",
     "create": "Crear ficha y ver como alumno"
+  },
+  "import": {
+    "title": "Importar alumnos",
+    "subtitle": "Pasa el cuaderno a la app con una hoja de cálculo (CSV).",
+    "back": "Volver a miembros",
+    "step1": "1. Prepara el archivo",
+    "step1Hint": "Descarga la plantilla, ábrela con Excel, LibreOffice o Google Sheets, rellena una fila por alumno y guárdala como CSV. Solo nombre y apellidos son obligatorios.",
+    "downloadTemplate": "Descargar plantilla",
+    "templateFile": "plantilla-alumnos.csv",
+    "columnsTitle": "Qué va en cada columna",
+    "col": {
+      "nombre": "Nombre del alumno. Obligatorio.",
+      "apellidos": "Apellidos del alumno. Obligatorio.",
+      "tipo": "«adulto» o «niño». Vacío: niño si hay tutor, si no adulto.",
+      "cinturon": "Adultos: blanco, azul, morado, marrón, negro. Niños: blanco, gris, amarillo, naranja, verde. Vacío: blanco.",
+      "grados": "Grados del cinturón, de 0 a 4. Vacío: 0.",
+      "fecha_nacimiento": "AAAA-MM-DD o DD/MM/AAAA. Opcional; ayuda a distinguir a dos personas con el mismo nombre.",
+      "telefono": "Teléfono del alumno.",
+      "email": "Correo del alumno.",
+      "plan": "Nombre exacto de un plan activo (Ajustes → Planes). Vacío: sin plan.",
+      "dia_cobro": "Día del mes en que vence la cuota, de 1 a 28. Vacío: el día de la fecha de alta.",
+      "fecha_alta": "Cuándo empezó en el gimnasio. Vacío: hoy.",
+      "pagado_hasta": "Último mes pagado según el cuaderno (AAAA-MM o MM/AAAA). La app cobra a partir del mes siguiente.",
+      "tutor_nombre": "Niños: nombre del padre, madre o tutor. Obligatorio para niños.",
+      "tutor_apellidos": "Niños: apellidos del tutor. Obligatorio para niños.",
+      "tutor_telefono": "Niños: teléfono del tutor.",
+      "tutor_email": "Niños: correo del tutor. Los hermanos con el mismo tutor comparten su ficha."
+    },
+    "step2": "2. Elige el archivo",
+    "chooseFile": "Elegir archivo CSV",
+    "fileName": "Archivo: {{name}}",
+    "tooBig": "El archivo es demasiado grande (máximo unas 1.000 filas). Divídelo en varios.",
+    "checking": "Revisando el archivo…",
+    "step3": "3. Revisa y confirma",
+    "importedBefore": "Este mismo archivo ya se importó el {{date}}. Los alumnos que ya existen no se duplican.",
+    "unknownColumns": "Columnas que no se usan y se ignoran: {{columns}}.",
+    "fileError": {
+      "empty": "El archivo está vacío.",
+      "no_rows": "El archivo solo tiene la fila de títulos; no hay alumnos.",
+      "too_many_rows": "Demasiadas filas (máximo 1.000). Divide el archivo en varios.",
+      "missing_columns": "Faltan columnas obligatorias: {{columns}}. Usa la plantilla."
+    },
+    "count": {
+      "new_one": "{{count}} nuevo",
+      "new_other": "{{count}} nuevos",
+      "existing_one": "{{count}} ya existe",
+      "existing_other": "{{count}} ya existen",
+      "error_one": "{{count}} con errores",
+      "error_other": "{{count}} con errores"
+    },
+    "onlyProblems": "Mostrar solo filas con errores o avisos",
+    "line": "Fila {{line}}",
+    "status": {
+      "new": "Nuevo",
+      "existing": "Ya existe",
+      "error": "Error"
+    },
+    "paidThrough": "Pagado hasta {{month}}",
+    "openExisting": "Ver ficha",
+    "fixFirst": "Corrige las filas con error en el archivo y vuelve a elegirlo. No se importa nada hasta que todo esté bien.",
+    "nothingNew": "No hay alumnos nuevos: todos ya existen en la app.",
+    "confirmTitle": "¿Importar alumnos?",
+    "confirmBody_one": "Se creará {{count}} alumno. {{skipped}} que ya existen se dejan como están.",
+    "confirmBody_other": "Se crearán {{count}} alumnos. {{skipped}} que ya existen se dejan como están.",
+    "confirmAction_one": "Importar {{count}} alumno",
+    "confirmAction_other": "Importar {{count}} alumnos",
+    "doneTitle": "Importación terminada",
+    "done_one": "Se creó {{count}} alumno ({{guardians}} tutores nuevos). {{skipped}} ya existían.",
+    "done_other": "Se crearon {{count}} alumnos ({{guardians}} tutores nuevos). {{skipped}} ya existían.",
+    "seeMembers": "Ver miembros",
+    "error": {
+      "generic": "Valor no válido.",
+      "required": "falta este dato.",
+      "too_long": "demasiado largo.",
+      "invalid_email": "el correo no es válido.",
+      "invalid_kind": "escribe «adulto» o «niño».",
+      "invalid_belt": "cinturón desconocido.",
+      "belt_not_for_kind": "ese cinturón no corresponde a este tipo de alumno.",
+      "invalid_stripes": "los grados van de 0 a 4.",
+      "invalid_date": "fecha no válida (usa AAAA-MM-DD o DD/MM/AAAA).",
+      "future_date": "la fecha está en el futuro.",
+      "invalid_billing_day": "el día de cobro va de 1 a 28.",
+      "invalid_month": "mes no válido (usa AAAA-MM o MM/AAAA).",
+      "paid_without_plan": "indica un plan para poder marcar hasta cuándo pagó.",
+      "too_far_ahead": "más de 12 meses por adelantado; revisa el mes.",
+      "paid_before_joining": "es anterior a la fecha de alta; rellena fecha_alta.",
+      "guardian_required": "los niños necesitan un tutor.",
+      "guardian_for_adult": "un adulto no lleva tutor (o pon «niño» en tipo).",
+      "unknown_plan": "no hay ningún plan activo con ese nombre.",
+      "duplicate_in_file": "Esta persona aparece más de una vez en el archivo."
+    },
+    "warning": {
+      "generic": "Revisa este dato.",
+      "owes_since_joining": "vacío: la app considerará que debe desde la fecha de alta."
+    }
   }
 }

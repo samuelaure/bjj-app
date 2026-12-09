@@ -10,6 +10,7 @@ import { DbModule } from './db/db.module.js';
 import { HealthController } from './health.controller.js';
 import { PlatformModule } from './platform/platform.controller.js';
 import { StaffModule } from './staff/staff.controller.js';
+import { ImportModule } from './import/import.controller.js';
 import { MembersModule } from './members/members.controller.js';
 import { ClassesModule } from './classes/classes.controller.js';
 import { PaymentsModule } from './payments/payments.controller.js';
@@ -43,6 +44,8 @@ class AuditModule {}
     AuthModule,
     PlatformModule,
     StaffModule,
+    // Before MembersModule: its routes must not be read as members/:id.
+    ImportModule,
     MembersModule,
     ClassesModule,
     PaymentsModule,

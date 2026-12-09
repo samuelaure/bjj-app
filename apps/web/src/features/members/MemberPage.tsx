@@ -627,11 +627,13 @@ function PaymentsHistory({ member }: { member: Member }) {
                   })}
             </span>
             <span className="text-slate-500">
-              {p.kind === 'waiver'
-                ? t('payments.waived', { reason: p.reason })
-                : p.kind === 'pause'
-                  ? t('payments.paused', { reason: p.reason })
-                  : t('payments.paidOn', { date: formatDate(p.paidOn) })}
+              {p.kind === 'opening'
+                ? t('payments.opening')
+                : p.kind === 'waiver'
+                  ? t('payments.waived', { reason: p.reason })
+                  : p.kind === 'pause'
+                    ? t('payments.paused', { reason: p.reason })
+                    : t('payments.paidOn', { date: formatDate(p.paidOn) })}
               {p.methodName && ` · ${p.methodName}`}
               {p.voided && ` · ${t('payments.voided', { reason: p.voidReason })}`}
             </span>

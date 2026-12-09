@@ -36,6 +36,24 @@ export class AuditService {
       },
     });
   }
+
+  /** Same as `record` for many rows in one statement (bulk import). */
+  async recordMany(entries: AuditEntry[]): Promise<void> {
+    const { gymId, userId } = this.db.context;
+    if (!gymId) throw new Error('Audit entries need a gym context');
+    if (entries.length === 0) return;
+    await this.db.tx.auditLog.createMany({
+      data: entries.map((entry) => ({
+        gymId,
+        actorUserId: userId,
+        entity: entry.entity,
+        entityId: entry.entityId,
+        action: entry.action,
+        before: toJson(entry.before),
+        after: toJson(entry.after),
+      })),
+    });
+  }
 }
 
 function toJson(value: unknown): Prisma.InputJsonValue | typeof Prisma.DbNull {
