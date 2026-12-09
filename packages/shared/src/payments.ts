@@ -49,8 +49,11 @@ export const voidPaymentSchema = z.object({ reason: z.string().trim().min(1).max
 
 export type PaymentRow = {
   id: string;
-  /** payment; or a "not charged" waiver / pause (amount 0, never counts as paid money). */
-  kind: 'payment' | 'waiver' | 'pause';
+  /**
+   * payment; or a "not charged" waiver / pause, or the "up to date per the notebook" opening of an
+   * imported member (amount 0, never counts as paid money).
+   */
+  kind: 'payment' | 'waiver' | 'pause' | 'opening';
   concept: PaymentConcept;
   /** Why it was not charged / paused. */
   reason: string | null;

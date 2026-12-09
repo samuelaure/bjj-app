@@ -381,7 +381,7 @@ export class PaymentsService {
     await this.audit.record({
       entity: 'person',
       entityId: row.personId,
-      action: row.kind === 'pause' ? 'pause_void' : 'waiver_void',
+      action: `${row.kind}_void`,
       after: { adjustmentId: id, reason },
     });
   }
@@ -500,7 +500,7 @@ export function toRow(p: Payment, method: PaymentMethod | null): PaymentRow {
 function adjustmentRow(a: MembershipAdjustment): PaymentRow {
   return {
     id: a.id,
-    kind: a.kind as 'waiver' | 'pause',
+    kind: a.kind as 'waiver' | 'pause' | 'opening',
     concept: 'membership',
     reason: a.reason,
     month: fromDbDate(a.period).slice(0, 7),
