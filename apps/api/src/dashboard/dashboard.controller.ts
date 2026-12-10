@@ -1,5 +1,5 @@
 import { Controller, Get, Injectable, Module } from '@nestjs/common';
-import type { DashboardSummary } from '@bjj/shared';
+import type { Belt, DashboardSummary } from '@bjj/shared';
 import type { AuthContext } from '../auth/auth.types.js';
 import { Auth, Roles } from '../auth/decorators.js';
 import { fromDbDate, gymDay, monthStart, toDbDate, weekdayOf } from '../common/gym-clock.js';
@@ -10,6 +10,7 @@ const addDays = (iso: string, n: number) =>
   new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 const INACTIVE_DAYS = 14;
+const TOP_ATTENDANCE = 5;
 
 /**
  * Computed in memory from a handful of indexed queries: a gym has tens to a few hundred members,
@@ -40,7 +41,7 @@ export class DashboardService {
       tx.classSchedule.findMany({ where: { gymId, active: true } }),
       tx.attendance.findMany({
         where: { gymId, present: true, classDate: { gte: toDbDate(from30) } },
-        select: { scheduleId: true, classDate: true },
+        select: { scheduleId: true, classDate: true, personId: true },
       }),
       tx.attendance.groupBy({
         by: ['personId'],
@@ -105,6 +106,24 @@ export class DashboardService {
         lastSeen: last,
       }));
 
+    // Most classes in the window: the shortlist an instructor looks at before grading. Only a
+    // count — the gym has no promotion requirements in the data yet (open decision).
+    const perPerson = new Map<string, number>();
+    for (const a of recent) perPerson.set(a.personId, (perPerson.get(a.personId) ?? 0) + 1);
+    const topAttendance = people
+      .filter((p) => (perPerson.get(p.id) ?? 0) > 0)
+      .map((p) => ({
+        personId: p.id,
+        firstName: p.firstName,
+        lastName: p.lastName,
+        kind: p.kind as 'adult' | 'kid',
+        belt: p.belt as Belt,
+        stripes: p.stripes,
+        classes: perPerson.get(p.id)!,
+      }))
+      .sort((a, b) => b.classes - a.classes || a.firstName.localeCompare(b.firstName, 'es'))
+      .slice(0, TOP_ATTENDANCE);
+
     return {
       today: today.date,
       members: {
@@ -126,6 +145,7 @@ export class DashboardService {
       reportsPending,
       attendance: { last30Days: recent.length, weeks, classes },
       inactive,
+      topAttendance,
     };
   }
 }

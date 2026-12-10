@@ -19,7 +19,7 @@ import { QrScanner } from '../../components/QrScanner';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { api } from '../../lib/api';
 import { formatCents, formatDate, formatMonth } from '../../lib/format';
-import { STATUS_DOT } from '../members/MembersPage';
+import { PayStatusPill } from '../../components/PayStatus';
 import { TermsGate } from '../terms/TermsPages';
 import { FeedbackForm } from '../feedback/FeedbackPages';
 
@@ -72,14 +72,10 @@ function PersonCard({
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4">
       <div className="flex items-center gap-2">
-        <span
-          className={`size-3 rounded-full ${STATUS_DOT[p.status]}`}
-          role="img"
-          aria-label={t(`payStatus.${p.status}`)}
-        />
-        <h2 className="flex-1 text-lg font-semibold">
+        <h2 className="display flex-1 text-2xl">
           {p.firstName} {p.lastName}
         </h2>
+        <PayStatusPill status={p.status} />
         <span className="text-sm font-medium">{t(`payStatus.${p.status}`)}</span>
       </div>
       <dl className="grid grid-cols-2 gap-3 text-sm">

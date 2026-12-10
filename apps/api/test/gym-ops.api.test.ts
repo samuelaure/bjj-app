@@ -319,6 +319,11 @@ describe('dashboard', () => {
     expect(d.fees.pending).toBe(desk.entries.filter((e) => e.status === 'pending').length);
     expect(d.fees.overdue).toBe(desk.entries.filter((e) => e.status === 'overdue').length);
     expect(d.attendance.weeks).toHaveLength(4);
+    // Shortlist for grading: at most five, most classes first, all counted in the 30-day total.
+    expect(d.topAttendance.length).toBeLessThanOrEqual(5);
+    const counts = d.topAttendance.map((p) => p.classes);
+    expect(counts).toEqual([...counts].sort((x, y) => y - x));
+    expect(counts.reduce((s, n) => s + n, 0)).toBeLessThanOrEqual(d.attendance.last30Days);
   });
 
   it('is admin only, and gym B sees an empty gym', async () => {
@@ -328,6 +333,7 @@ describe('dashboard', () => {
     const d = (await b.get('/api/dashboard').expect(200)).body as DashboardSummary;
     expect(d.members.total).toBe(0);
     expect(d.fees.collectedCents).toBe(0);
+    expect(d.topAttendance).toEqual([]);
   });
 });
 

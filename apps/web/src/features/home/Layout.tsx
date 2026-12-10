@@ -1,8 +1,25 @@
 import { useMutation } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, Outlet } from 'react-router';
 import { InstallHint } from '../../components/InstallHint';
+import {
+  IconBuilding,
+  IconCalendar,
+  IconChart,
+  IconEuro,
+  IconGauge,
+  IconInbox,
+  IconLogout,
+  IconMat,
+  IconMoon,
+  IconPeople,
+  IconSettings,
+  IconSun,
+  IconUser,
+} from '../../components/icons';
+import { Avatar, Modal } from '../../components/ui';
+import { useTheme, type ThemePref } from '../../lib/theme';
 import { api } from '../../lib/api';
 import { useSession, useSetMe } from '../auth/session';
 import { MemberViewBanner, ViewAsMemberButton } from './ViewAsMember';
@@ -23,17 +40,18 @@ export function useAccess() {
 }
 
 /**
- * Phone: slim header + bottom tab bar within thumb reach, padded for the iPhone home indicator
- * (viewport-fit=cover makes env(safe-area-inset-*) non-zero). Desktop (md+): a fixed sidebar with
- * every section for the role, the usual layout of gym management apps — the phone column
- * stretched to 1280 px with a bottom bar looked broken (screenshots, 2026-12-02).
+ * Phone: slim header (gym + account button) and a bottom tab bar within thumb reach, padded for
+ * the iPhone home indicator. Desktop (md+): a sidebar grouped into "day to day" and "management".
  * `primary` items go in the bottom bar (max 5); the rest only in the sidebar and in-page links.
+ * Session actions (theme, view as member, log out) live in the account sheet on phones — two
+ * text buttons in the header wrapped onto two lines at 390 px (UX audit 2026-12-10).
  */
 export function Layout() {
   const { t } = useTranslation();
   const me = useSession();
   const setMe = useSetMe();
   const access = useAccess();
+  const [account, setAccount] = useState(false);
   const logout = useMutation({
     mutationFn: () => api<void>('/auth/logout', { method: 'POST' }),
     onSettled: () => setMe(null),
@@ -45,14 +63,23 @@ export function Layout() {
     icon: ReactNode;
     show: boolean;
     primary: boolean;
+    group: 'day' | 'admin';
   }> = [
-    { to: '/', label: t('nav.attendance'), icon: <IconCheck />, show: access.staff, primary: true },
+    {
+      to: '/',
+      label: t('nav.attendance'),
+      icon: <IconMat />,
+      show: access.staff,
+      primary: true,
+      group: 'day',
+    },
     {
       to: '/members',
       label: t('nav.members'),
       icon: <IconPeople />,
       show: access.staff,
       primary: true,
+      group: 'day',
     },
     {
       to: '/payments',
@@ -60,13 +87,15 @@ export function Layout() {
       icon: <IconEuro />,
       show: access.desk,
       primary: true,
+      group: 'day',
     },
     {
       to: '/summary',
       label: t('nav.dashboard'),
-      icon: <IconChart />,
+      icon: <IconGauge />,
       show: access.admin,
       primary: true,
+      group: 'admin',
     },
     {
       to: '/finance',
@@ -74,41 +103,47 @@ export function Layout() {
       icon: <IconChart />,
       show: access.admin,
       primary: false,
+      group: 'admin',
     },
     {
       to: '/schedule',
       label: t('nav.schedule'),
-      icon: <IconCheck />,
+      icon: <IconCalendar />,
       show: access.staff,
       primary: false,
+      group: 'admin',
     },
     {
       to: '/inbox',
       label: t('attendance.inboxLink'),
-      icon: <IconTeam />,
+      icon: <IconInbox />,
       show: access.admin || access.instructor,
       primary: false,
+      group: 'admin',
     },
     {
       to: '/',
       label: t('nav.portal'),
-      icon: <IconPeople />,
+      icon: <IconUser />,
       show: access.member && !access.staff,
       primary: true,
+      group: 'day',
     },
     {
       to: '/schedule',
       label: t('nav.schedule'),
-      icon: <IconCheck />,
+      icon: <IconCalendar />,
       show: access.member && !access.staff,
       primary: true,
+      group: 'day',
     },
     {
       to: '/settings',
       label: t('nav.settings'),
-      icon: <IconTeam />,
+      icon: <IconSettings />,
       show: access.admin,
       primary: true,
+      group: 'admin',
     },
     {
       to: '/platform',
@@ -116,60 +151,72 @@ export function Layout() {
       icon: <IconBuilding />,
       show: access.platform,
       primary: true,
+      group: 'admin',
     },
   ];
   const visible = items.filter((i) => i.show);
   const bottom = visible.filter((i) => i.primary).slice(0, 5);
+  const groups = (['day', 'admin'] as const)
+    .map((g) => ({ id: g, items: visible.filter((i) => i.group === g) }))
+    .filter((g) => g.items.length > 0);
   const link = (active: boolean) =>
-    `flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium ${active ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'}`;
+    `relative flex min-h-11 items-center gap-3 rounded-lg px-3 text-[0.95rem] font-medium transition-colors ${active ? 'bg-sunken text-ink before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-full before:bg-brand' : 'text-ink-2 hover:bg-sunken hover:text-ink'}`;
+  const gymName = me.gym?.name ?? t('app.name');
 
   return (
-    <div className="min-h-dvh bg-slate-50 pt-[env(safe-area-inset-top)]">
+    <div className="min-h-dvh bg-canvas pt-[env(safe-area-inset-top)]">
       <InstallHint />
       <MemberViewBanner />
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col gap-1 border-r border-slate-200 bg-white p-3 md:flex">
-        <p className="truncate px-3 py-3 font-semibold">{me.gym?.name ?? t('app.name')}</p>
-        <nav className="flex flex-1 flex-col gap-1">
-          {visible.map((i) => (
-            <NavLink
-              key={i.to + i.label}
-              to={i.to}
-              end={i.to === '/'}
-              className={({ isActive }) => link(isActive)}
-            >
-              {i.icon}
-              {i.label}
-            </NavLink>
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col gap-4 border-r border-line bg-surface px-3 py-4 md:flex">
+        <Brand name={gymName} />
+        <nav className="flex flex-1 flex-col gap-5 overflow-y-auto" aria-label={t('ux.nav')}>
+          {groups.map((g) => (
+            <div key={g.id} className="flex flex-col gap-0.5">
+              {groups.length > 1 && <p className="eyebrow px-3 pb-1">{t(`ux.navGroup.${g.id}`)}</p>}
+              {g.items.map((i) => (
+                <NavLink
+                  key={i.to + i.label}
+                  to={i.to}
+                  end={i.to === '/'}
+                  className={({ isActive }) => link(isActive)}
+                >
+                  {i.icon}
+                  {i.label}
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
-        <ViewAsMemberButton className="btn-ghost justify-start text-sm" />
-        <p className="truncate px-3 text-xs text-slate-500">{me.user.displayName}</p>
-        <button
-          type="button"
-          className="btn-ghost justify-start text-sm"
-          onClick={() => logout.mutate()}
-        >
-          {t('actions.logout')}
-        </button>
+        <AccountPanel onLogout={() => logout.mutate()} />
       </aside>
-      <header className="flex items-center gap-2 border-b border-slate-200 bg-white px-4 py-2 md:hidden">
-        <span className="mr-auto truncate font-semibold">{me.gym?.name ?? t('app.name')}</span>
-        <ViewAsMemberButton className="min-h-11 px-2 text-sm text-slate-600" />
+      <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-line bg-surface/90 px-4 py-1.5 backdrop-blur md:hidden">
+        <Brand name={gymName} compact />
         <button
           type="button"
-          className="min-h-11 px-2 text-sm text-slate-600"
-          onClick={() => logout.mutate()}
+          className="ml-auto flex size-11 items-center justify-center rounded-full"
+          aria-label={t('ux.account')}
+          onClick={() => setAccount(true)}
         >
-          {t('actions.logout')}
+          <Avatar
+            first={me.user.displayName}
+            last={me.user.displayName.split(' ')[1] ?? ''}
+            size="sm"
+          />
         </button>
       </header>
-      <div className="md:pl-60">
-        <main className="mx-auto max-w-2xl px-4 pt-3 pb-[calc(6rem+env(safe-area-inset-bottom))] md:max-w-5xl md:px-8 md:pt-6 md:pb-10">
+      <Modal open={account} title={t('ux.account')} onClose={() => setAccount(false)}>
+        <AccountPanel onLogout={() => logout.mutate()} />
+      </Modal>
+      <div className="md:pl-64">
+        <main className="mx-auto max-w-2xl px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] md:max-w-6xl md:px-10 md:pt-8 md:pb-12">
           <Outlet />
         </main>
       </div>
       {bottom.length > 0 && (
-        <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+        <nav
+          aria-label={t('ux.nav')}
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+        >
           <ul className="mx-auto flex max-w-2xl">
             {bottom.map((tab) => (
               <li key={tab.to + tab.label} className="flex-1">
@@ -177,7 +224,7 @@ export function Layout() {
                   to={tab.to}
                   end={tab.to === '/'}
                   className={({ isActive }) =>
-                    `flex min-h-16 flex-col items-center justify-center gap-0.5 text-xs font-medium ${isActive ? 'text-slate-900' : 'text-slate-400'}`
+                    `relative flex min-h-16 flex-col items-center justify-center gap-1 text-[0.7rem] font-semibold ${isActive ? 'text-ink before:absolute before:top-0 before:h-[3px] before:w-8 before:rounded-b-full before:bg-brand' : 'text-ink-3'}`
                   }
                 >
                   {tab.icon}
@@ -192,50 +239,69 @@ export function Layout() {
   );
 }
 
-const iconProps = {
-  viewBox: '0 0 24 24',
-  className: 'size-6',
-  fill: 'none',
-  stroke: 'currentColor',
-  strokeWidth: 2,
-  strokeLinecap: 'round',
-  strokeLinejoin: 'round',
-  'aria-hidden': true,
-} as const;
+/** The mark: a belt's black bar with its red tip — the app's one decorative element. */
+function Brand({ name, compact = false }: { name: string; compact?: boolean }) {
+  return (
+    <div className={`flex min-w-0 items-center gap-2.5 ${compact ? '' : 'px-3 pb-2'}`}>
+      <span aria-hidden className="flex h-7 w-3 shrink-0 flex-col overflow-hidden rounded-[3px]">
+        <span className="flex-[3] bg-ink" />
+        <span className="flex-[2] bg-brand" />
+      </span>
+      <span className="display truncate text-xl">{name}</span>
+    </div>
+  );
+}
 
-const IconCheck = () => (
-  <svg {...iconProps}>
-    <rect x="3" y="4" width="18" height="17" rx="2" />
-    <path d="M8 2v4M16 2v4M8 14l3 3 5-6" />
-  </svg>
-);
-const IconPeople = () => (
-  <svg {...iconProps}>
-    <circle cx="9" cy="8" r="3.5" />
-    <path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5" />
-    <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.8.8 3 2.6 3.5 5.2" />
-  </svg>
-);
-const IconEuro = () => (
-  <svg {...iconProps}>
-    <circle cx="12" cy="12" r="9" />
-    <path d="M15.5 8.5a4.5 4.5 0 1 0 0 7M7 11h6M7 13.5h6" />
-  </svg>
-);
-const IconChart = () => (
-  <svg {...iconProps}>
-    <path d="M4 20h16M7 16v-5M12 16V6M17 16v-8" />
-  </svg>
-);
-const IconTeam = () => (
-  <svg {...iconProps}>
-    <rect x="4" y="3" width="16" height="18" rx="2" />
-    <circle cx="12" cy="10" r="3" />
-    <path d="M7.5 18c.7-2.2 2.4-3.5 4.5-3.5s3.8 1.3 4.5 3.5" />
-  </svg>
-);
-const IconBuilding = () => (
-  <svg {...iconProps}>
-    <path d="M4 21V5l8-3 8 3v16M9 21v-5h6v5M8 9h.01M12 9h.01M16 9h.01M8 13h.01M12 13h.01M16 13h.01" />
-  </svg>
-);
+function AccountPanel({ onLogout }: { onLogout: () => void }) {
+  const { t } = useTranslation();
+  const me = useSession();
+  const [theme, setTheme] = useTheme();
+  const options: Array<{ id: ThemePref; label: string; icon: ReactNode }> = [
+    { id: 'system', label: t('ux.themeSystem'), icon: <IconGauge className="size-4" /> },
+    { id: 'light', label: t('ux.themeLight'), icon: <IconSun className="size-4" /> },
+    { id: 'dark', label: t('ux.themeDark'), icon: <IconMoon className="size-4" /> },
+  ];
+  return (
+    <div className="flex flex-col gap-3 md:border-t md:border-line md:pt-3">
+      <div className="flex items-center gap-3 px-1">
+        <Avatar
+          first={me.user.displayName}
+          last={me.user.displayName.split(' ')[1] ?? ''}
+          size="sm"
+        />
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold">{me.user.displayName}</p>
+          {me.gym && (
+            <p className="truncate text-xs text-ink-3">
+              {me.gym.roles.map((r) => t(`roles.${r}`)).join(' · ')}
+            </p>
+          )}
+        </div>
+      </div>
+      <div
+        role="radiogroup"
+        aria-label={t('ux.theme')}
+        className="grid grid-cols-3 gap-1 rounded-lg bg-sunken p-1"
+      >
+        {options.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            role="radio"
+            aria-checked={theme === o.id}
+            onClick={() => setTheme(o.id)}
+            className={`flex min-h-9 items-center justify-center gap-1.5 rounded-md text-xs font-semibold ${theme === o.id ? 'bg-surface text-ink shadow-[var(--shadow-card)]' : 'text-ink-3 hover:text-ink'}`}
+          >
+            {o.icon}
+            {o.label}
+          </button>
+        ))}
+      </div>
+      <ViewAsMemberButton className="btn-ghost justify-start text-sm" />
+      <button type="button" className="btn-ghost justify-start text-sm" onClick={onLogout}>
+        <IconLogout className="size-5" />
+        {t('actions.logout')}
+      </button>
+    </div>
+  );
+}

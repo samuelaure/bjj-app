@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@bjj/shared": "workspace:*",
+    "@fontsource-variable/archivo": "5.3.1",
     "@tanstack/react-query": "^5.108.4",
     "i18next": "^27.2.10",
     "qr-scanner": "^1.4.2",

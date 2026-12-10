@@ -111,11 +111,11 @@ export function MemberViewBanner() {
   const view = useViewAsMember();
   if (!me.viewingAsMember) return null;
   return (
-    <div className="sticky top-0 z-40 flex items-center gap-3 bg-violet-700 px-4 py-2 text-sm text-white">
+    <div className="sticky top-0 z-40 flex items-center gap-3 border-b-2 border-brand bg-ink px-4 py-2 text-sm text-surface">
       <span className="mr-auto">{t('viewAs.banner')}</span>
       <button
         type="button"
-        className="min-h-9 rounded-lg bg-white/15 px-3 font-medium hover:bg-white/25"
+        className="min-h-9 rounded-lg bg-surface/15 px-3 font-medium hover:bg-surface/25"
         disabled={view.isPending}
         onClick={() => view.mutate(false)}
       >

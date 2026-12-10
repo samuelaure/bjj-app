@@ -1,40 +1,64 @@
 import { useTranslation } from 'react-i18next';
 import type { Belt } from '@bjj/shared';
 
-// Class names spelled out in full so Tailwind's scanner finds them (no string building).
+/**
+ * Belt colours are fixed hex values, not theme tokens: a blue belt is the same blue on the light
+ * and the dark theme. The outline (line-strong) keeps the white belt visible on white and the
+ * black belt visible on the dark theme (WCAG 1.4.11, 3:1 for the shape).
+ */
 const COLOR: Record<Belt, string> = {
-  white: 'bg-white',
-  grey: 'bg-gray-400',
-  yellow: 'bg-yellow-400',
-  orange: 'bg-orange-500',
-  green: 'bg-green-600',
-  blue: 'bg-blue-700',
-  purple: 'bg-purple-700',
-  brown: 'bg-amber-800',
-  black: 'bg-neutral-900',
+  white: '#f7f7f4',
+  grey: '#9a9a9a',
+  yellow: '#f2c11d',
+  orange: '#ef7a1a',
+  green: '#2f8f3a',
+  blue: '#1f4fbf',
+  purple: '#6b2fa8',
+  brown: '#7a4a24',
+  black: '#141414',
 };
+
+const SIZE = {
+  sm: { belt: 'h-3.5 w-14', bar: 'w-6 mr-1.5 gap-[3px]', stripe: 'w-[2px]' },
+  md: { belt: 'h-4 w-16', bar: 'w-7 mr-1.5 gap-[3px]', stripe: 'w-[2px]' },
+  lg: { belt: 'h-6 w-28', bar: 'w-11 mr-3 gap-1', stripe: 'w-[3px]' },
+} as const;
 
 /**
  * A belt drawn like the real one: the colour, and the bar near the tip (black, or red on a black
  * belt) carrying one white stripe per degree. Reads at a glance on a list row.
  */
-export function BeltBadge({ belt, stripes }: { belt: Belt; stripes: number }) {
+export function BeltBadge({
+  belt,
+  stripes,
+  size = 'md',
+}: {
+  belt: Belt;
+  stripes: number;
+  size?: keyof typeof SIZE;
+}) {
   const { t } = useTranslation();
   const label = t('beltLabel', { belt: t(`belts.${belt}`).toLowerCase(), count: stripes });
+  const s = SIZE[size];
   return (
     <span
       role="img"
       aria-label={label}
       title={label}
-      className={`inline-flex h-4 w-16 shrink-0 items-stretch justify-end overflow-hidden rounded-sm border border-slate-300 ${COLOR[belt]}`}
+      style={{ backgroundColor: COLOR[belt] }}
+      className={`inline-flex shrink-0 items-stretch justify-end overflow-hidden rounded-[3px] ring-1 ring-line-strong/60 ring-inset ${s.belt}`}
     >
       <span
-        className={`mr-1.5 flex w-6 items-center justify-center gap-0.5 ${belt === 'black' ? 'bg-red-600' : 'bg-neutral-900'}`}
+        style={{ backgroundColor: belt === 'black' ? '#c8231b' : '#141414' }}
+        className={`flex items-center justify-center ${s.bar}`}
       >
         {Array.from({ length: stripes }, (_, i) => (
-          <span key={i} className="h-full w-0.5 bg-white" />
+          <span key={i} className={`h-full bg-white ${s.stripe}`} style={{ background: '#fff' }} />
         ))}
       </span>
     </span>
   );
 }
+
+/** The belt's colour for other marks (an avatar ring), same fixed palette. */
+export const beltColor = (belt: Belt) => COLOR[belt];
