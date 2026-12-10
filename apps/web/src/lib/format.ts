@@ -65,3 +65,19 @@ export const matches = (query: string, ...fields: Array<string | null | undefine
   const hay = fold(fields.filter(Boolean).join(' '));
   return q.split(/\s+/).every((word) => hay.includes(word));
 };
+
+const longDate = new Intl.DateTimeFormat('es-ES', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  timeZone: 'UTC',
+});
+/** "2026-12-10" → "Jueves, 10 de diciembre" (plain date, no time-zone shift). */
+export const formatLongDate = (iso: string) => {
+  const s = longDate.format(new Date(`${iso}T00:00:00Z`));
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+
+/** Whole days from one plain date to another ("2026-12-01" → "2026-12-10" = 9). */
+export const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);

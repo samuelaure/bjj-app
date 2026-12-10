@@ -1,4 +1,155 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/archivo/wdth.css';
+
+/*
+ * Visual system "Tatami" (docs/ux/sistema-visual.md, 2026-12-10).
+ *
+ * - Warm paper neutrals and ink, one signature accent: the red of the black belt's bar. Primary
+ *   buttons are ink, not red, so red stays an identity mark and never competes with "overdue".
+ * - Archivo for everything; its width axis gives the condensed, scoreboard-like display face
+ *   (`font-display`) for titles and figures without loading a second family.
+ * - Semantic tokens (canvas, surface, ink, line, ok/warn/danger/info) are what new code uses.
+ *   The slate/white scale and the few status hues older screens use are re-pointed at the same
+ *   palette, so every screen gets the identity and the dark theme without being rewritten.
+ * - Dark theme: follows the system unless the person picks one (Layout toggle); <html data-theme>
+ *   always holds the resolved value.
+ */
+@theme {
+  --font-sans: 'Archivo Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Archivo Variable', ui-sans-serif, system-ui, sans-serif;
+
+  /* Semantic tokens: light values; dark values below. */
+  --color-canvas: #f6f5f1;
+  --color-surface: #ffffff;
+  --color-sunken: #efede7;
+  --color-line: #e3e0d8;
+  --color-line-strong: #8f8a80;
+  --color-ink: #1b1a17;
+  --color-ink-2: #57534b;
+  --color-ink-3: #6b665d;
+  --color-brand: #c8231b;
+  --color-brand-soft: #fbe9e7;
+  --color-ok: #17733f;
+  --color-ok-soft: #e3f3e8;
+  --color-warn: #8f5300;
+  --color-warn-soft: #fcf0d9;
+  --color-danger: #b4231b;
+  --color-danger-soft: #fce8e6;
+  --color-info: #2851a8;
+  --color-info-soft: #e7eefb;
+
+  /* Legacy scale re-pointed at the warm neutrals (light). */
+  --color-slate-50: #f6f5f1;
+  --color-slate-100: #efede7;
+  --color-slate-200: #e3e0d8;
+  --color-slate-300: #cfcbc1;
+  --color-slate-400: #a39e93;
+  --color-slate-500: #6b665d;
+  --color-slate-600: #57534b;
+  --color-slate-700: #46433d;
+  --color-slate-800: #2d2b27;
+  --color-slate-900: #1b1a17;
+  --color-slate-950: #11100e;
+
+  --radius-card: 0.875rem;
+  --shadow-card: 0 1px 2px rgb(27 26 23 / 0.04), 0 1px 1px rgb(27 26 23 / 0.03);
+  --shadow-pop: 0 10px 30px -10px rgb(27 26 23 / 0.35);
+}
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+  html,
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-feature-settings: 'tnum' 0;
+  }
+  /* One visible focus ring everywhere (WCAG 2.4.7), 3:1 on both themes. */
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+}
+
+/*
+ * Dark theme values. index.html resolves the theme before first paint (the saved choice, else
+ * the system preference) and keeps data-theme on <html> in sync, so the values live once, here.
+ */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-canvas: #131311;
+  --color-surface: #1c1b19;
+  --color-sunken: #252420;
+  --color-line: #33312c;
+  --color-line-strong: #7d786e;
+  --color-ink: #f3f1ec;
+  --color-ink-2: #c4bfb4;
+  --color-ink-3: #a29d92;
+  --color-brand: #ff6a5c;
+  --color-brand-soft: #3a1d1a;
+  --color-ok: #6fd49a;
+  --color-ok-soft: #173223;
+  --color-warn: #f2bd5a;
+  --color-warn-soft: #382a10;
+  --color-danger: #ff7b6e;
+  --color-danger-soft: #3d1b18;
+  --color-info: #8fb0ff;
+  --color-info-soft: #1b2640;
+  --color-slate-50: #131311;
+  --color-slate-100: #252420;
+  --color-slate-200: #33312c;
+  --color-slate-300: #4a4842;
+  --color-slate-400: #7d786e;
+  --color-slate-500: #a29d92;
+  --color-slate-600: #c4bfb4;
+  --color-slate-700: #d6d2c9;
+  --color-slate-800: #e6e3dc;
+  --color-slate-900: #f3f1ec;
+  --color-slate-950: #faf9f6;
+  --color-white: #1c1b19;
+  --color-red-50: #3d1b18;
+  --color-red-100: #4a201c;
+  --color-red-200: #6b2a24;
+  --color-red-600: #ff7b6e;
+  --color-red-700: #ff8a7e;
+  --color-red-800: #ffa59b;
+  --color-red-900: #ffc1b9;
+  --color-emerald-50: #173223;
+  --color-emerald-100: #1c3d2a;
+  --color-emerald-300: #2f6b47;
+  --color-emerald-500: #4cc47f;
+  --color-emerald-600: #4cc47f;
+  --color-emerald-700: #6fd49a;
+  --color-emerald-800: #8fe0b1;
+  --color-emerald-900: #b0eac8;
+  --color-amber-50: #382a10;
+  --color-amber-100: #453413;
+  --color-amber-300: #7a5a1c;
+  --color-amber-700: #f2bd5a;
+  --color-amber-800: #f5cb7b;
+  --color-amber-900: #f8d99c;
+  --color-sky-50: #1b2640;
+  --color-sky-100: #20304f;
+  --color-sky-300: #34508a;
+  --color-sky-700: #8fb0ff;
+  --color-sky-800: #a8c2ff;
+  --color-sky-900: #c2d4ff;
+  --color-violet-50: #2a2140;
+  --color-violet-100: #33284d;
+  --color-violet-300: #5a4a8a;
+  --color-violet-800: #c9b8ff;
+  --shadow-card: 0 0 0 1px rgb(0 0 0 / 0.2);
+}
 
 /*
  * Tailwind 4: custom classes that other classes @apply must be declared with @utility —
@@ -6,35 +157,93 @@
  * Touch targets are 44px minimum (min-h-11; WCAG 2.5.5 / Apple HIG): reception uses a tablet.
  */
 @utility btn {
-  @apply inline-flex min-h-11 items-center justify-center rounded-lg px-4 font-medium transition
-    disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900;
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 font-semibold
+    transition-colors select-none disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply btn bg-slate-900 text-white hover:bg-slate-700;
+  @apply btn bg-ink text-surface hover:bg-ink/85 active:bg-ink/75;
 }
 @utility btn-secondary {
-  @apply btn border border-slate-300 bg-white text-slate-900 hover:bg-slate-100;
-}
-@utility field {
-  @apply min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base
-    focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/20;
-}
-@utility label {
-  @apply mb-1 block text-sm font-medium text-slate-700;
+  @apply btn border border-line-strong/60 bg-surface text-ink hover:bg-sunken active:bg-sunken;
 }
 @utility btn-danger {
-  @apply btn bg-red-700 text-white hover:bg-red-800;
+  @apply btn bg-danger text-surface hover:bg-danger/90;
 }
 @utility btn-ghost {
-  @apply btn text-slate-700 hover:bg-slate-100;
+  @apply btn font-medium text-ink-2 hover:bg-sunken hover:text-ink;
+}
+@utility field {
+  @apply min-h-11 w-full rounded-lg border border-line-strong bg-surface px-3 text-base text-ink
+    placeholder:text-ink-3 focus:border-ink focus:ring-2 focus:ring-ink/15 focus:outline-none;
+}
+@utility label {
+  @apply mb-1 block text-sm font-medium text-ink-2;
 }
 @utility card {
-  @apply flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4;
+  @apply flex flex-col gap-3 rounded-[var(--radius-card)] border border-line bg-surface p-4
+    shadow-[var(--shadow-card)];
+}
+/* Section titles inside cards: small caps-like, quiet — the data is what stands out. */
+@utility eyebrow {
+  @apply text-xs font-semibold tracking-[0.08em] text-ink-3 uppercase;
+}
+/* Condensed display face for page titles and figures (scoreboard feel). */
+@utility display {
+  font-family: var(--font-display);
+  font-stretch: 78%;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  line-height: 1.05;
+}
+@utility num {
+  font-variant-numeric: tabular-nums;
+}
+/* Filter chip with aria-pressed driving the selected look. */
+@utility chip {
+  @apply inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-line
+    bg-surface px-3.5 text-sm font-medium text-ink-2 transition-colors hover:border-line-strong
+    aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-surface;
+}
+
+/* Sticky toolbars sit under the phone's sticky header; on desktop (no header) at the very top. */
+.sticky-bar {
+  position: sticky;
+  top: calc(3.5rem + env(safe-area-inset-top));
+}
+@media (min-width: 48rem) {
+  .sticky-bar {
+    top: 0;
+  }
 }
 
 /* Native <dialog>: a dimmed backdrop; on phones the modal sits at the bottom like a sheet. */
+dialog.modal {
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
 dialog.modal::backdrop {
-  background: rgb(15 23 42 / 0.5);
+  background: rgb(17 16 14 / 0.55);
+}
+
+/* A short confirmation pulse when a student is marked present (respects reduced motion). */
+@keyframes mark-in {
+  0% {
+    transform: scale(0.6);
+  }
+  60% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.animate-mark {
+  animation: mark-in 220ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-mark {
+    animation: none;
+  }
 }
 
 /* Printing while an overlay is open prints only the overlay (e.g. a member's QR card). */

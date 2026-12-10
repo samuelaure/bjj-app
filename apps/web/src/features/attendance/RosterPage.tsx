@@ -4,8 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import type { ClassRoster, ScanResult } from '@bjj/shared';
 import { QrScanner } from '../../components/QrScanner';
-import { BeltBadge } from '../../components/BeltBadge';
+import { BeltBadge, beltColor } from '../../components/BeltBadge';
 import { ErrorMessage } from '../../components/ErrorMessage';
+import { IconBack, IconCheck, IconScan } from '../../components/icons';
+import { Avatar, EmptyState, Loading, SearchField } from '../../components/ui';
 import { api } from '../../lib/api';
 import { formatMinutes, matches } from '../../lib/format';
 
@@ -72,44 +74,63 @@ export function RosterPage() {
   );
 
   const session = roster.data?.session;
+  const total = roster.data?.entries.length ?? 0;
+  const present = session?.presentCount ?? 0;
   return (
     <section className="flex flex-col gap-3">
-      <div className="sticky top-0 z-10 -mx-4 flex flex-col gap-2 bg-slate-50/95 px-4 pt-1 pb-2 backdrop-blur">
+      <div className="sticky-bar z-20 -mx-4 flex flex-col gap-3 border-b border-line bg-canvas/95 px-4 pt-2 pb-3 backdrop-blur md:top-0 md:mx-0 md:rounded-b-[var(--radius-card)] md:px-0">
         <div className="flex items-center gap-2">
-          <button type="button" className="btn-secondary" onClick={() => void navigate('/')}>
-            {t('actions.back')}
+          <button
+            type="button"
+            className="btn-ghost -ml-2 size-11 shrink-0 px-0"
+            aria-label={t('actions.back')}
+            onClick={() => void navigate('/')}
+          >
+            <IconBack className="size-6" />
           </button>
           {session && (
-            <div className="min-w-0">
-              <h1 className="truncate text-lg font-semibold">{session.name}</h1>
-              <p className="text-sm text-slate-500 tabular-nums">
+            <div className="min-w-0 flex-1">
+              <h1 className="display truncate text-2xl">{session.name}</h1>
+              <p className="num text-sm text-ink-3">
                 {formatMinutes(session.startMinute)}
                 {' – '}
                 {formatMinutes(session.endMinute)}
-                {' · '}
-                {t('attendance.present', { count: session.presentCount })}
               </p>
             </div>
           )}
+          {!scanning && (
+            <button
+              type="button"
+              className="btn-primary shrink-0 px-3"
+              onClick={() => setScanning(true)}
+            >
+              <IconScan className="size-5" />
+              {t('attendance.scan')}
+            </button>
+          )}
         </div>
-        <input
-          type="search"
-          className="field"
-          placeholder={t('attendance.searchPlaceholder')}
-          aria-label={t('actions.search')}
+        {session && (
+          <div className="flex items-center gap-3" aria-live="polite">
+            <p className="num shrink-0 text-sm text-ink-2">
+              <span className="display text-2xl text-ink">{present}</span>
+              <span className="text-ink-3">{` / ${total} `}</span>
+              {t('ux.presentShort')}
+            </p>
+            <span className="h-2 flex-1 overflow-hidden rounded-full bg-sunken" aria-hidden>
+              <span
+                className="block h-full rounded-full bg-ok transition-[width] duration-300"
+                style={{ width: `${total ? (present / total) * 100 : 0}%` }}
+              />
+            </span>
+          </div>
+        )}
+        <SearchField
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={setQuery}
+          placeholder={t('attendance.searchPlaceholder')}
         />
       </div>
 
-      <div className="flex items-center gap-2">
-        <p className="flex-1 text-sm text-slate-500">{t('attendance.tapHelp')}</p>
-        {!scanning && (
-          <button type="button" className="btn-primary text-sm" onClick={() => setScanning(true)}>
-            {t('attendance.scan')}
-          </button>
-        )}
-      </div>
       {scanning && (
         <QrScanner
           onCode={(text) => scan.mutate(text.trim())}
@@ -120,14 +141,22 @@ export function RosterPage() {
         />
       )}
       {scanMsg && (
-        <p className="rounded-lg bg-emerald-50 p-2 text-sm font-medium text-emerald-800">
+        <p
+          role="status"
+          className="flex items-center gap-2 rounded-lg bg-ok-soft p-3 text-sm font-semibold text-ok"
+        >
+          <IconCheck className="size-5" />
           {scanMsg}
         </p>
       )}
       <ErrorMessage error={scan.error} />
-      <ErrorMessage error={roster.error ?? mark.error} />
+      <ErrorMessage error={roster.error ?? mark.error} onRetry={() => void roster.refetch()} />
+      {roster.isPending && <Loading rows={6} />}
       {roster.data && roster.data.entries.length === 0 && (
-        <p className="py-8 text-center text-slate-500">{t('attendance.noMembers')}</p>
+        <EmptyState title={t('attendance.noMembers')} />
+      )}
+      {roster.data && roster.data.entries.length > 0 && (
+        <p className="text-sm text-ink-3">{t('attendance.tapHelp')}</p>
       )}
 
       <ul className="flex flex-col gap-2">
@@ -137,41 +166,44 @@ export function RosterPage() {
               type="button"
               aria-pressed={e.present}
               onClick={() => mark.mutate({ personId: e.personId, present: !e.present })}
-              className={`flex min-h-16 w-full items-center gap-3 rounded-xl border px-4 text-left transition-colors ${e.present ? 'border-emerald-500 bg-emerald-50' : 'border-slate-200 bg-white active:bg-slate-100'}`}
+              className={`flex min-h-18 w-full items-center gap-3 rounded-[var(--radius-card)] border-2 px-3 text-left transition-colors ${e.present ? 'border-ok bg-ok-soft' : 'border-transparent bg-surface shadow-[var(--shadow-card)] active:bg-sunken'}`}
             >
-              <span
-                aria-hidden="true"
-                className={`flex size-8 shrink-0 items-center justify-center rounded-full border-2 ${e.present ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300'}`}
-              >
+              <span className="relative shrink-0">
+                <Avatar first={e.firstName} last={e.lastName} ring={beltColor(e.belt)} />
                 {e.present && (
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="size-5"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="3"
-                  >
-                    <path d="M5 12l5 5L20 7" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                )}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">
-                  {e.firstName} {e.lastName}
-                </span>
-                {(e.source === 'qr' || e.source === 'scan' || (e.intends && !e.present)) && (
                   <span
-                    className={`text-xs font-medium ${e.source ? 'text-emerald-700' : 'text-sky-700'}`}
+                    aria-hidden
+                    className="animate-mark absolute -right-1 -bottom-1 flex size-6 items-center justify-center rounded-full border-2 border-surface bg-ok text-surface"
                   >
-                    {e.source === 'qr'
-                      ? t('attendance.viaQr')
-                      : e.source === 'scan'
-                        ? t('attendance.viaScan')
-                        : t('attendance.intends')}
+                    <IconCheck className="size-3.5" />
                   </span>
                 )}
               </span>
-              <BeltBadge belt={e.belt} stripes={e.stripes} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">
+                  {e.firstName} {e.lastName}
+                </span>
+                <span className="mt-1 flex items-center gap-2">
+                  <BeltBadge belt={e.belt} stripes={e.stripes} size="sm" />
+                  {(e.source === 'qr' || e.source === 'scan' || (e.intends && !e.present)) && (
+                    <span
+                      className={`truncate text-xs font-semibold ${e.source ? 'text-ok' : 'text-info'}`}
+                    >
+                      {e.source === 'qr'
+                        ? t('attendance.viaQr')
+                        : e.source === 'scan'
+                          ? t('attendance.viaScan')
+                          : t('attendance.intends')}
+                    </span>
+                  )}
+                </span>
+              </span>
+              <span
+                aria-hidden
+                className={`flex size-11 shrink-0 items-center justify-center rounded-full border-2 ${e.present ? 'border-ok bg-ok text-surface' : 'border-line-strong/50 text-transparent'}`}
+              >
+                <IconCheck className="size-6" />
+              </span>
             </button>
           </li>
         ))}

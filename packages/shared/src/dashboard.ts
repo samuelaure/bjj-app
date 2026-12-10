@@ -1,3 +1,5 @@
+import type { Belt, MemberKind } from './members.js';
+
 /**
  * The owner's one-screen summary: money this month, who is falling behind, how full the classes
  * are. Every figure is a plain count from the gym's own data — no thresholds or scores, because
@@ -37,5 +39,18 @@ export type DashboardSummary = {
     firstName: string;
     lastName: string;
     lastSeen: string | null;
+  }>;
+  /**
+   * Up to five members with the most classes over the last 30 days, most first: the shortlist
+   * for the next grading. A plain count — there are no promotion requirements in the data yet.
+   */
+  topAttendance: Array<{
+    personId: string;
+    firstName: string;
+    lastName: string;
+    kind: MemberKind;
+    belt: Belt;
+    stripes: number;
+    classes: number;
   }>;
 };

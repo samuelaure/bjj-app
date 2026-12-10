@@ -2,11 +2,20 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import type { Member, MemberKind, PaymentStatus } from '@bjj/shared';
-import { BeltBadge } from '../../components/BeltBadge';
+import type { Member, MemberKind } from '@bjj/shared';
+import { BeltBadge, beltColor } from '../../components/BeltBadge';
 import { ErrorMessage } from '../../components/ErrorMessage';
+import { IconPeople, IconPlus } from '../../components/icons';
+import { PayStatusPill } from '../../components/PayStatus';
 import { SortSelect, useSort } from '../../components/SortSelect';
-import { EmptyState, Loading, PageHeader } from '../../components/ui';
+import {
+  Avatar,
+  EmptyState,
+  FilterChips,
+  Loading,
+  PageHeader,
+  SearchField,
+} from '../../components/ui';
 import { api } from '../../lib/api';
 import { formatDate, matches, sortPeople } from '../../lib/format';
 import { useSession } from '../auth/session';
@@ -20,14 +29,6 @@ export function useMembers() {
 }
 
 type Filter = 'all' | MemberKind;
-
-export const STATUS_DOT: Record<PaymentStatus, string> = {
-  paid: 'bg-emerald-500',
-  pending: 'bg-amber-500',
-  overdue: 'bg-red-600',
-  inactive: 'bg-slate-500',
-  no_plan: 'bg-slate-300',
-};
 
 /**
  * The roster. Phone: a list of cards. Desktop: a table with a sticky header (the usual layout of
@@ -73,17 +74,44 @@ export function MembersPage({ creating = false }: { creating?: boolean }) {
     [members.data, filter, query, sort],
   );
 
-  const filters: Array<[Filter, string]> = [
-    ['all', t('members.filterAll')],
-    ['adult', t('members.filterAdults')],
-    ['kid', t('members.filterKids')],
+  const all = members.data ?? [];
+  const filters: Array<{ id: Filter; label: string; count: number }> = [
+    { id: 'all', label: t('members.filterAll'), count: all.length },
+    {
+      id: 'adult',
+      label: t('members.filterAdults'),
+      count: all.filter((m) => m.kind === 'adult').length,
+    },
+    {
+      id: 'kid',
+      label: t('members.filterKids'),
+      count: all.filter((m) => m.kind === 'kid').length,
+    },
   ];
+  const owing = all.filter((m) => m.paymentStatus === 'overdue').length;
 
   return (
-    <section className="flex flex-col gap-3">
+    <section className="flex flex-col gap-4">
       <PageHeader
         title={archived ? t('members.archived') : t('members.title')}
-        subtitle={members.data && t('members.count', { count: visible.length })}
+        subtitle={
+          members.data && (
+            <>
+              {t('members.count', { count: visible.length })}
+              {!archived && owing > 0 && (
+                <>
+                  {' · '}
+                  <Link
+                    to="/payments?filter=overdue"
+                    className="font-semibold text-danger underline-offset-2 hover:underline"
+                  >
+                    {t('ux.overdueCount', { count: owing })}
+                  </Link>
+                </>
+              )}
+            </>
+          )
+        }
         actions={
           <>
             <button
@@ -95,43 +123,42 @@ export function MembersPage({ creating = false }: { creating?: boolean }) {
             </button>
             {canEdit && (
               <Link to="/members/new" className="btn-primary hidden md:inline-flex">
+                <IconPlus className="size-5" />
                 {t('members.new')}
               </Link>
             )}
           </>
         }
       />
-      <div className="sticky top-0 z-10 -mx-4 flex flex-col gap-2 bg-slate-50/95 px-4 py-2 backdrop-blur md:static md:mx-0 md:flex-row md:items-center md:px-0">
-        <input
-          type="search"
-          className="field md:max-w-sm"
-          placeholder={t('members.searchPlaceholder')}
-          aria-label={t('actions.search')}
+      <div className="sticky-bar z-10 -mx-4 flex flex-col gap-2 border-b border-line bg-canvas/95 px-4 py-2 backdrop-blur md:static md:mx-0 md:flex-row md:items-center md:border-0 md:bg-transparent md:px-0 md:py-0">
+        <SearchField
+          className="md:w-80"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={setQuery}
+          placeholder={t('members.searchPlaceholder')}
         />
-        <div className="flex items-center gap-2">
-          {filters.map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={filter === value}
-              onClick={() => setFilter(value)}
-              className={`min-h-9 rounded-full px-3 text-sm font-medium ${filter === value ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-300'}`}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="flex min-w-0 items-center gap-2 md:flex-1">
+          <div className="min-w-0 flex-1">
+            <FilterChips
+              bleed={false}
+              label={t('ux.filterKind')}
+              options={filters}
+              value={filter}
+              onChange={setFilter}
+            />
+          </div>
           <SortSelect value={sort} onChange={setSort} />
         </div>
       </div>
 
       {canEdit && !archived && <SignupRequests />}
-      <ErrorMessage error={members.error} />
+      <ErrorMessage error={members.error} onRetry={() => void members.refetch()} />
       {members.isPending && <Loading />}
       {members.data && visible.length === 0 && (
         <EmptyState
+          icon={<IconPeople />}
           title={members.data.length === 0 ? t('members.empty') : t('members.noResults')}
+          hint={members.data.length > 0 ? t('ux.noResultsHint') : undefined}
           action={
             canEdit && members.data.length === 0 ? (
               <Link to="/members/new" className="btn-primary">
@@ -144,87 +171,93 @@ export function MembersPage({ creating = false }: { creating?: boolean }) {
 
       {visible.length > 0 && (
         <>
-          {/* Phone */}
-          <ul className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white md:hidden">
+          {/* Phone: name first; the belt reads from the ring and the badge; status only when it
+              needs attention (paid is the normal case and stays quiet). */}
+          <ul className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface md:hidden">
             {visible.map((m) => (
-              <li key={m.id}>
+              <li key={m.id} className="border-b border-line last:border-b-0">
                 <Link
                   to={`/members/${m.id}`}
-                  className="flex min-h-16 items-center gap-3 px-3 py-2 active:bg-slate-100"
+                  className="flex min-h-18 items-center gap-3 px-3 py-2.5 active:bg-sunken"
                 >
-                  <span
-                    className={`size-2.5 shrink-0 rounded-full ${STATUS_DOT[m.paymentStatus]}`}
-                    role="img"
-                    aria-label={t(`payStatus.${m.paymentStatus}`)}
-                  />
+                  <Avatar first={m.firstName} last={m.lastName} ring={beltColor(m.belt)} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">
+                    <span className="block truncate font-semibold">
                       {m.firstName} {m.lastName}
                     </span>
-                    <span className="block truncate text-sm text-slate-500">
-                      {m.kind === 'kid' && m.guardian
-                        ? t('members.guardianShort', {
-                            name: `${m.guardian.firstName} ${m.guardian.lastName}`,
-                          })
-                        : (m.planName ?? t('members.noPlan'))}
+                    <span className="mt-0.5 flex min-w-0 items-center gap-2 text-sm text-ink-3">
+                      <BeltBadge belt={m.belt} stripes={m.stripes} size="sm" />
+                      <span className="truncate">
+                        {m.kind === 'kid' && m.guardian
+                          ? t('members.guardianShort', {
+                              name: `${m.guardian.firstName} ${m.guardian.lastName}`,
+                            })
+                          : (m.planName ?? t('members.noPlan'))}
+                      </span>
                     </span>
                   </span>
-                  <BeltBadge belt={m.belt} stripes={m.stripes} />
+                  {m.paymentStatus !== 'paid' && <PayStatusPill status={m.paymentStatus} />}
                 </Link>
               </li>
             ))}
           </ul>
           {/* Desktop */}
-          <div className="hidden max-h-[calc(100dvh-14rem)] overflow-auto rounded-xl border border-slate-200 bg-white md:block">
+          <div className="hidden max-h-[calc(100dvh-15rem)] overflow-auto rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)] md:block">
             <table className="w-full text-left text-sm">
-              <thead className="sticky top-0 z-10 bg-slate-100 text-xs tracking-wide text-slate-600 uppercase">
-                <tr>
-                  <th className="px-4 py-3 font-medium">{t('members.colName')}</th>
-                  <th className="px-4 py-3 font-medium">{t('members.kind')}</th>
-                  <th className="px-4 py-3 font-medium">{t('members.belt')}</th>
-                  <th className="px-4 py-3 font-medium">{t('members.plan')}</th>
-                  <th className="px-4 py-3 font-medium">{t('members.colStatus')}</th>
-                  <th className="px-4 py-3 font-medium">{t('portal.nextDue')}</th>
+              <thead className="sticky top-0 z-10 bg-surface">
+                <tr className="border-b border-line">
+                  <th className="eyebrow px-4 py-3 whitespace-nowrap">{t('members.colName')}</th>
+                  <th className="eyebrow px-4 py-3 whitespace-nowrap">{t('members.belt')}</th>
+                  <th className="eyebrow px-4 py-3 whitespace-nowrap">{t('members.plan')}</th>
+                  <th className="eyebrow px-4 py-3 whitespace-nowrap">{t('members.colStatus')}</th>
+                  <th className="eyebrow px-4 py-3 whitespace-nowrap text-right">
+                    {t('portal.nextDue')}
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {visible.map((m) => (
                   <tr
                     key={m.id}
-                    className="cursor-pointer hover:bg-slate-50"
+                    className="cursor-pointer border-b border-line last:border-b-0 hover:bg-sunken"
                     onClick={() => void navigate(`/members/${m.id}`)}
                   >
                     <td className="px-4 py-2.5">
-                      <Link to={`/members/${m.id}`} className="font-medium hover:underline">
-                        {m.firstName} {m.lastName}
-                      </Link>
-                      {m.kind === 'kid' && m.guardian && (
-                        <span className="block text-xs text-slate-500">
-                          {t('members.guardianShort', {
-                            name: `${m.guardian.firstName} ${m.guardian.lastName}`,
-                          })}
+                      <span className="flex items-center gap-3">
+                        <Avatar first={m.firstName} last={m.lastName} size="sm" />
+                        <span className="min-w-0">
+                          <Link
+                            to={`/members/${m.id}`}
+                            className="block font-semibold hover:underline"
+                          >
+                            {m.firstName} {m.lastName}
+                          </Link>
+                          <span className="block text-xs text-ink-3">
+                            {m.kind === 'kid' && m.guardian
+                              ? t('members.guardianShort', {
+                                  name: `${m.guardian.firstName} ${m.guardian.lastName}`,
+                                })
+                              : m.kind === 'kid'
+                                ? t('members.kindKid')
+                                : t('members.kindAdult')}
+                          </span>
                         </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5 text-slate-600">
-                      {m.kind === 'kid' ? t('members.kindKid') : t('members.kindAdult')}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <BeltBadge belt={m.belt} stripes={m.stripes} />
-                    </td>
-                    <td className="px-4 py-2.5 text-slate-600">
-                      {m.planName ?? t('members.noPlan')}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <span className="inline-flex items-center gap-2">
-                        <span
-                          className={`size-2.5 rounded-full ${STATUS_DOT[m.paymentStatus]}`}
-                          aria-hidden
-                        />
-                        {t(`payStatus.${m.paymentStatus}`)}
                       </span>
                     </td>
-                    <td className="px-4 py-2.5 text-slate-600 tabular-nums">
+                    <td className="px-4 py-2.5">
+                      <span className="flex items-center gap-2.5">
+                        <BeltBadge belt={m.belt} stripes={m.stripes} />
+                        <span className="text-ink-2">
+                          {t(`belts.${m.belt}`)}
+                          {m.stripes > 0 && <span className="text-ink-3">{` · ${m.stripes}`}</span>}
+                        </span>
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5 text-ink-2">{m.planName ?? t('members.noPlan')}</td>
+                    <td className="px-4 py-2.5">
+                      <PayStatusPill status={m.paymentStatus} />
+                    </td>
+                    <td className="num px-4 py-2.5 text-right text-ink-2">
                       {m.nextDue ? formatDate(m.nextDue) : '—'}
                     </td>
                   </tr>
@@ -239,7 +272,7 @@ export function MembersPage({ creating = false }: { creating?: boolean }) {
         <Link
           to="/members/new"
           aria-label={t('members.new')}
-          className="fixed right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 flex size-14 items-center justify-center rounded-full bg-slate-900 text-white shadow-lg active:bg-slate-700 md:hidden"
+          className="fixed right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-20 flex size-14 items-center justify-center rounded-2xl bg-ink text-surface shadow-[var(--shadow-pop)] active:bg-ink/80 md:hidden"
         >
           <svg
             viewBox="0 0 24 24"

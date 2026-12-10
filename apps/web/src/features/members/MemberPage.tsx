@@ -11,17 +11,18 @@ import type {
   PaymentRow,
   Plan,
 } from '@bjj/shared';
-import { BeltBadge } from '../../components/BeltBadge';
+import { BeltBadge, beltColor } from '../../components/BeltBadge';
+import { IconBack, IconChat, IconMail, IconPhone } from '../../components/icons';
+import { PayStatusPill } from '../../components/PayStatus';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { ExtrasLine } from '../../components/ExtrasLine';
 import { QrCode } from '../../components/QrCode';
-import { Loading, Modal, useConfirm } from '../../components/ui';
+import { Avatar, Loading, Modal, StatusPill, useConfirm, type Tone } from '../../components/ui';
 import { api } from '../../lib/api';
 import { formatCents, formatDate, formatMonth } from '../../lib/format';
 import { useSession } from '../auth/session';
 import { ChargeForm, useRefreshPayments, VoidForm } from '../payments/PaymentsPage';
 import { Field, MEMBERS_KEY, MemberEditor } from './MemberEditor';
-import { STATUS_DOT } from './MembersPage';
 
 type Dialog = 'edit' | 'type' | 'charge' | 'pause' | 'reactivate' | 'plan' | null;
 
@@ -41,16 +42,18 @@ export function MemberPage() {
   });
   const navigate = useNavigate();
   if (member.isPending) return <Loading rows={5} />;
-  if (!member.data) return <ErrorMessage error={member.error} />;
+  if (!member.data)
+    return <ErrorMessage error={member.error} onRetry={() => void member.refetch()} />;
   const m = member.data;
   return (
     <section className="flex flex-col gap-4 pb-8">
       <button
         type="button"
-        className="btn-ghost self-start px-2"
+        className="btn-ghost -ml-2 self-start px-2"
         onClick={() => void navigate('/members')}
       >
-        {`← ${t('members.title')}`}
+        <IconBack className="size-5" />
+        {t('members.title')}
       </button>
       <Header member={m} desk={desk} />
       <div className="grid gap-4 md:grid-cols-2">
@@ -69,13 +72,19 @@ export function MemberPage() {
   );
 }
 
-const STATE_TONE: Record<Member['membershipState'], string> = {
-  active: 'bg-emerald-100 text-emerald-800',
-  paused: 'bg-sky-100 text-sky-800',
-  overdue: 'bg-red-100 text-red-800',
-  inactive: 'bg-slate-200 text-slate-700',
-  left: 'bg-slate-200 text-slate-700',
-  no_plan: 'bg-slate-100 text-slate-600',
+const STATE_TONE: Record<Member['membershipState'], Tone> = {
+  active: 'ok',
+  paused: 'info',
+  overdue: 'danger',
+  inactive: 'neutral',
+  left: 'neutral',
+  no_plan: 'neutral',
+};
+
+/** Spanish mobile numbers are stored without the country code; WhatsApp needs it. */
+const waNumber = (phone: string) => {
+  const digits = phone.replace(/\D/g, '');
+  return digits.length === 9 ? `34${digits}` : digits.replace(/^00/, '');
 };
 
 function Header({ member: m, desk }: { member: Member; desk: boolean }) {
@@ -110,12 +119,17 @@ function Header({ member: m, desk }: { member: Member; desk: boolean }) {
   };
 
   // What each state allows (decided with the gym 2026-12-02).
-  const actions: Array<{ label: string; onClick: () => void; primary?: boolean }> = [];
+  const actions: Array<{
+    label: string;
+    onClick: () => void;
+    primary?: boolean;
+    danger?: boolean;
+  }> = [];
   const s = m.membershipState;
   if (s === 'active') {
     actions.push({ label: t('members.actPause'), onClick: () => setDialog('pause') });
     actions.push({ label: t('members.actChangePlan'), onClick: () => setDialog('plan') });
-    actions.push({ label: t('members.leave'), onClick: () => void leave() });
+    actions.push({ label: t('members.leave'), danger: true, onClick: () => void leave() });
   } else if (s === 'paused') {
     actions.push({
       label: t('members.actResume'),
@@ -139,14 +153,14 @@ function Header({ member: m, desk }: { member: Member; desk: boolean }) {
       onClick: () => setDialog('charge'),
     });
     actions.push({ label: t('payments.reactivate'), onClick: () => setDialog('reactivate') });
-    actions.push({ label: t('members.leave'), onClick: () => void leave() });
+    actions.push({ label: t('members.leave'), danger: true, onClick: () => void leave() });
   } else if (s === 'inactive') {
     actions.push({
       label: t('payments.reactivate'),
       primary: true,
       onClick: () => setDialog('reactivate'),
     });
-    actions.push({ label: t('members.leave'), onClick: () => void leave() });
+    actions.push({ label: t('members.leave'), danger: true, onClick: () => void leave() });
   } else if (s === 'left') {
     actions.push(
       m.planId
@@ -159,50 +173,88 @@ function Header({ member: m, desk }: { member: Member; desk: boolean }) {
       primary: true,
       onClick: () => setDialog('plan'),
     });
-    actions.push({ label: t('members.leave'), onClick: () => void leave() });
+    actions.push({ label: t('members.leave'), danger: true, onClick: () => void leave() });
   }
 
+  const phone = m.phone ?? m.guardian?.phone ?? null;
+  const email = m.email ?? m.guardian?.email ?? null;
+  const primary = actions.filter((a) => a.primary);
+  const secondary = actions.filter((a) => !a.primary);
   return (
-    <div className="card md:flex-row md:items-center">
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-semibold">
+    <div className="card gap-5 p-5">
+      <div className="flex items-start gap-4">
+        <Avatar first={m.firstName} last={m.lastName} ring={beltColor(m.belt)} size="lg" />
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <h1 className="display text-3xl md:text-4xl">
             {m.firstName} {m.lastName}
           </h1>
-          <span
-            className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATE_TONE[m.membershipState]}`}
-          >
-            {t(`membershipState.${m.membershipState}`)}
-          </span>
-          {m.isDemo && (
-            <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs text-violet-800">
-              {t('members.demoBadge')}
-            </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill tone={STATE_TONE[m.membershipState]} size="md">
+              {t(`membershipState.${m.membershipState}`)}
+            </StatusPill>
+            {m.paymentStatus !== 'paid' && m.paymentStatus !== m.membershipState && (
+              <PayStatusPill status={m.paymentStatus} size="md" />
+            )}
+            {m.isDemo && <StatusPill tone="neutral">{t('members.demoBadge')}</StatusPill>}
+          </div>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-sunken px-3 py-3">
+        <BeltBadge belt={m.belt} stripes={m.stripes} size="lg" />
+        <span className="font-semibold">
+          {t('beltLabel', { belt: t(`belts.${m.belt}`).toLowerCase(), count: m.stripes })}
+        </span>
+        <span className="text-sm text-ink-3">
+          {m.kind === 'kid' ? t('members.kindKid') : t('members.kindAdult')}
+        </span>
+      </div>
+      {m.pause && (
+        <p className="text-sm font-medium text-info">
+          {t('members.pausedRange', {
+            from: formatMonth(m.pause.from),
+            until: formatMonth(m.pause.until),
+          })}
+        </p>
+      )}
+      {(phone || email) && (
+        <div className="grid grid-cols-3 gap-2">
+          {phone && (
+            <a href={`tel:${phone}`} className="btn-secondary flex-col gap-0.5 py-2 text-xs">
+              <IconPhone className="size-5" />
+              {t('ux.call')}
+            </a>
+          )}
+          {phone && (
+            <a
+              href={`https://wa.me/${waNumber(phone)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="btn-secondary flex-col gap-0.5 py-2 text-xs"
+            >
+              <IconChat className="size-5" />
+              {t('ux.whatsapp')}
+            </a>
+          )}
+          {email && (
+            <a href={`mailto:${email}`} className="btn-secondary flex-col gap-0.5 py-2 text-xs">
+              <IconMail className="size-5" />
+              {t('ux.email')}
+            </a>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
-          <span>{m.kind === 'kid' ? t('members.kindKid') : t('members.kindAdult')}</span>
-          <BeltBadge belt={m.belt} stripes={m.stripes} />
-          <span>
-            {t('beltLabel', { belt: t(`belts.${m.belt}`).toLowerCase(), count: m.stripes })}
-          </span>
-        </div>
-        {m.pause && (
-          <p className="text-sm text-sky-800">
-            {t('members.pausedRange', {
-              from: formatMonth(m.pause.from),
-              until: formatMonth(m.pause.until),
-            })}
-          </p>
-        )}
-      </div>
-      {desk && (
-        <div className="flex flex-wrap gap-2">
-          {actions.map((a) => (
+      )}
+      {desk && actions.length > 0 && (
+        <div className="flex flex-wrap gap-2 border-t border-line pt-4">
+          {primary.map((a) => (
+            <button key={a.label} type="button" className="btn-primary" onClick={a.onClick}>
+              {a.label}
+            </button>
+          ))}
+          {secondary.map((a) => (
             <button
               key={a.label}
               type="button"
-              className={a.primary ? 'btn-primary' : 'btn-secondary'}
+              className={a.danger ? 'btn-ghost text-danger md:ml-auto' : 'btn-secondary'}
               onClick={a.onClick}
             >
               {a.label}
@@ -261,7 +313,7 @@ function InfoCard({ member: m, desk }: { member: Member; desk: boolean }) {
   return (
     <div className="card">
       <div className="flex items-center gap-2">
-        <h2 className="mr-auto font-medium">{t('members.data')}</h2>
+        <h2 className="eyebrow mr-auto">{t('members.data')}</h2>
         {desk && (
           <button type="button" className="btn-secondary text-sm" onClick={() => setDialog('edit')}>
             {t('actions.edit')}
@@ -271,7 +323,7 @@ function InfoCard({ member: m, desk }: { member: Member; desk: boolean }) {
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
         {rows.map(([k, v]) => (
           <div key={k} className="contents">
-            <dt className="text-slate-500">{k}</dt>
+            <dt className="text-ink-3">{k}</dt>
             <dd className="break-words">{v}</dd>
           </div>
         ))}
@@ -311,26 +363,27 @@ function BillingCard({ member: m }: { member: Member }) {
   const { t } = useTranslation();
   return (
     <div className="card">
-      <h2 className="font-medium">{t('members.billing')}</h2>
-      <div className="flex items-center gap-2 text-sm">
-        <span className={`size-2.5 rounded-full ${STATUS_DOT[m.paymentStatus]}`} aria-hidden />
-        <span className="font-medium">{t(`payStatus.${m.paymentStatus}`)}</span>
+      <h2 className="eyebrow">{t('members.billing')}</h2>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <PayStatusPill status={m.paymentStatus} size="md" />
         {m.daysLate > 0 && (
-          <span className="text-red-700">{t('payments.daysLate', { count: m.daysLate })}</span>
+          <span className="font-semibold text-danger">
+            {t('payments.daysLate', { count: m.daysLate })}
+          </span>
         )}
       </div>
+      {m.nextDue && (
+        <p className="flex items-baseline gap-2">
+          <span className="display num text-3xl">{formatDate(m.nextDue)}</span>
+          <span className="text-sm text-ink-3">{t('portal.nextDue')}</span>
+        </p>
+      )}
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-        <dt className="text-slate-500">{t('members.plan')}</dt>
+        <dt className="text-ink-3">{t('members.plan')}</dt>
         <dd>{m.planName ?? t('members.noPlan')}</dd>
-        {m.nextDue && (
-          <>
-            <dt className="text-slate-500">{t('portal.nextDue')}</dt>
-            <dd>{formatDate(m.nextDue)}</dd>
-          </>
-        )}
         {m.billingDay && (
           <>
-            <dt className="text-slate-500">{t('members.billingDayShort')}</dt>
+            <dt className="text-ink-3">{t('members.billingDayShort')}</dt>
             <dd>{m.billingDay}</dd>
           </>
         )}
@@ -607,7 +660,7 @@ function PaymentsHistory({ member }: { member: Member }) {
   const [voiding, setVoiding] = useState<PaymentRow | null>(null);
   return (
     <div className="card">
-      <h2 className="font-medium">{t('payments.history')}</h2>
+      <h2 className="eyebrow">{t('payments.history')}</h2>
       {history.isPending && <Loading rows={2} />}
       {history.data?.length === 0 && (
         <p className="text-sm text-slate-500">{t('payments.noHistory')}</p>
@@ -681,7 +734,7 @@ function Timeline({ id }: { id: string }) {
   });
   return (
     <div className="card">
-      <h2 className="font-medium">{t('members.timeline')}</h2>
+      <h2 className="eyebrow">{t('members.timeline')}</h2>
       {history.isPending && <Loading rows={2} />}
       {history.data?.length === 0 && (
         <p className="text-sm text-slate-500">{t('members.timelineEmpty')}</p>
@@ -721,7 +774,7 @@ function PortalCard({ member }: { member: Member }) {
   });
   return (
     <div className="card">
-      <h2 className="font-medium">{t('members.portal')}</h2>
+      <h2 className="eyebrow">{t('members.portal')}</h2>
       <p className="text-sm text-slate-500">
         {member.kind === 'kid' ? t('members.portalHelpKid') : t('members.portalHelpAdult')}
       </p>
@@ -777,7 +830,7 @@ function QrCard({ member }: { member: Member }) {
   const [printing, setPrinting] = useState(false);
   return (
     <div className="card items-center">
-      <h2 className="self-start font-medium">{t('members.qr')}</h2>
+      <h2 className="eyebrow self-start">{t('members.qr')}</h2>
       <QrCode value={member.checkinToken} />
       <p className="text-sm font-medium">
         {member.firstName} {member.lastName}

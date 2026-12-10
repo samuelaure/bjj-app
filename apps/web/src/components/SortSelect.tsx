@@ -30,7 +30,7 @@ export function SortSelect(props: { value: SortKey; onChange: (v: SortKey) => vo
   return (
     <select
       aria-label={t('sort.label')}
-      className="field min-h-9 w-auto py-1 text-sm"
+      className="field min-h-10 w-34 shrink-0 py-1 text-sm md:w-auto"
       value={props.value}
       onChange={(e) => props.onChange(e.target.value as SortKey)}
     >
